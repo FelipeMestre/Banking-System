@@ -6,6 +6,7 @@ import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { issueCardAccount } from "../api/issue-card-account";
+import { isValidCreditLimit } from "../schemas/credit-limit";
 import type { IssueCardAccountResponse } from "../types";
 import { AccountPicker } from "./AccountPicker";
 import { ReasonField } from "./ReasonField";
@@ -37,9 +38,7 @@ export function IssueCardAccountDialog({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const creditLimitValue = Number(creditLimit);
-  const isCreditLimitValid = creditLimit.trim().length > 0 && Number.isFinite(creditLimitValue) && creditLimitValue > 0;
-  const canSubmit = !pending && payingAccountId.trim().length > 0 && isCreditLimitValid;
+  const canSubmit = !pending && payingAccountId.trim().length > 0 && isValidCreditLimit(creditLimit);
 
   function handleAccept() {
     if (!canSubmit) return;
