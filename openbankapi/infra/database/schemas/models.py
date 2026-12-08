@@ -371,7 +371,7 @@ class CardAccountAdminActionORM(Base):
 class OutboxEventORM(Base):
     """Transactional outbox: one row per master-data change, inserted in the
     same transaction as that change and published to Kafka by Debezium
-    (`docker/debezium/outbox-connector.json`). Append-only: the Debezium
+    (`debezium/outbox-connector.json`). Append-only: the Debezium
     outbox router drops DELETEs and rejects UPDATEs on this table.
     """
 
