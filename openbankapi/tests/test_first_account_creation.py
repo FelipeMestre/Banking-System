@@ -21,7 +21,12 @@ from openbankapi.config.dependencies import get_current_user
 from openbankapi.domain.exceptions import CustomerAlreadyHasAccountError, DuplicateError
 from openbankapi.domain.service.account_service import AccountService
 from openbankapi.tests.conftest import build
-from openbankapi.tests.fakes import FakeAccountRepository, FakeCustomerRepository, FakePublisher
+from openbankapi.tests.fakes import (
+    FakeAccountRepository,
+    FakeCustomerRepository,
+    FakeOutboxRepository,
+    FakePublisher,
+)
 
 
 _ADMIN_OVERRIDE = lambda: {"sub": "setup-admin", "permissions": ["read:admin", "write:admin"], "scope": "read:admin write:admin"}
@@ -133,6 +138,7 @@ def _build_service(*, accounts=None):
         settings,
         accounts if accounts is not None else FakeAccountRepository(),
         FakePublisher(),
+        outbox=FakeOutboxRepository(),
     )
 
 
@@ -181,6 +187,7 @@ def _build_service_for_identity(*, accounts=None, customers=None):
         accounts if accounts is not None else FakeAccountRepository(),
         FakePublisher(),
         customer_repository=customers if customers is not None else FakeCustomerRepository(),
+        outbox=FakeOutboxRepository(),
     )
 
 

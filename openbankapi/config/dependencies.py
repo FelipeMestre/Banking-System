@@ -367,8 +367,9 @@ def get_account_service(
     repository: AccountRepositoryDep,
     publisher: PublisherDep,
     customer_repository: CustomerRepositoryDep,
+    outbox: OutboxRepositoryDep,
 ) -> AccountService:
-    return AccountService(settings, repository, publisher, customer_repository)
+    return AccountService(settings, repository, publisher, customer_repository, outbox)
 
 
 AccountServiceDep = Annotated[AccountService, Depends(get_account_service)]
