@@ -5,15 +5,15 @@ import { Dialog } from "@/components/ui/Dialog";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { createAccount } from "../api/create-account";
-import type { Account, FirstAccountKyc } from "../types";
+import { signUp } from "../api/sign-up";
+import type { FirstAccountKyc, SignUpResult } from "../types";
 
 interface Props {
   onClose: () => void;
-  onSuccess: (account: Account) => void;
+  onSuccess: (result: SignUpResult) => void;
   /** True only when the caller's Auth0 identity has no linked Customer yet
    * (the "no customer linked" signal from `HomeDashboard`) — in that case the
-   * dialog also collects the KYC fields `POST /accounts/me` needs to auto-link
+   * dialog also collects the KYC fields `POST /onboarding/me` needs to auto-link
    * the identity. False (the default) covers the already-linked, zero-accounts
    * case, unchanged from the original shipped behavior. */
   requiresKyc?: boolean;
@@ -38,9 +38,11 @@ function isKycFormComplete(form: KycForm): boolean {
 }
 
 /**
- * Terms & Conditions gate in front of `POST /accounts/me`. Decline closes
- * with no request at all (spec — Decline has no side effects); Accept is the
- * only path that calls `createAccount`. A failure (e.g. a concurrent-request
+ * Terms & Conditions gate in front of the sign-up (`POST /onboarding/me`):
+ * one atomic request opens an account per currency and issues a credit card.
+ * The card's limit is the bank's standard one and is deliberately not shown
+ * here. Decline closes with no request at all (spec — Decline has no side
+ * effects); Accept is the only path that calls `signUp`. A failure (e.g. a concurrent-request
  * 409) shows inline and never retries automatically or throws past this
  * component (spec — creation fails with 409 due to a race).
  *
@@ -58,13 +60,13 @@ export function CreateAccountDialog({ onClose, onSuccess, requiresKyc = false }:
     setError(null);
     setPending(true);
     const kyc: FirstAccountKyc | undefined = requiresKyc ? { ...kycForm } : undefined;
-    createAccount(kyc)
-      .then((account) => {
-        onSuccess(account);
+    signUp(kyc)
+      .then((result) => {
+        onSuccess(result);
       })
       .catch((caught: unknown) => {
         setPending(false);
-        setError(caught instanceof Error ? caught.message : "Could not create the account.");
+        setError(caught instanceof Error ? caught.message : "Could not open your accounts.");
       });
   }
 
@@ -81,7 +83,7 @@ export function CreateAccountDialog({ onClose, onSuccess, requiresKyc = false }:
       title="Terms and Conditions"
       onClose={onClose}
       onAccept={handleAccept}
-      acceptLabel="Accept and open account"
+      acceptLabel="Accept and open accounts"
       cancelLabel="Decline"
       acceptDisabled={acceptDisabled}
     >
@@ -118,9 +120,9 @@ export function CreateAccountDialog({ onClose, onSuccess, requiresKyc = false }:
           </div>
         ) : null}
         <p className="m-0">
-          Your new account is opened in USD only. By continuing, you agree to the deposit
-          agreement and fee schedule, and you confirm that your identity has already been
-          verified with us.
+          You will get an account in each of USD, EUR and GBP, and a credit card paid from your
+          USD account. By continuing, you agree to the deposit agreement, the card agreement and
+          the fee schedule, and you confirm that your identity has already been verified with us.
         </p>
         <p className="m-0">
           An account left with a zero balance may be closed after a period of inactivity.
