@@ -24,6 +24,10 @@ vi.mock("@/features/card-account-admin", () => ({
   CardAccountAdminPanel: () => <div data-testid="card-account-admin-panel">Credit Cards</div>,
 }));
 
+vi.mock("@/features/onboarding", () => ({
+  OnboardingWizard: () => <div data-testid="onboarding-wizard">Onboarding</div>,
+}));
+
 vi.mock("@/lib/auth/usePermissions", () => ({
   usePermissions: vi.fn(),
 }));
@@ -73,7 +77,7 @@ describe("AdminTabs", () => {
     expect(screen.getByRole("tablist")).toBeInTheDocument();
     expect(screen.getByTestId("accounts-panel")).toBeInTheDocument();
     const tabNames = screen.getAllByRole("tab").map((tab) => tab.textContent);
-    expect(tabNames).toEqual(["Accounts", "Customers", "Credit Cards"]);
+    expect(tabNames).toEqual(["Accounts", "Customers", "Credit Cards", "Onboarding"]);
   });
 
   it("shows tabs when write:admin present", () => {

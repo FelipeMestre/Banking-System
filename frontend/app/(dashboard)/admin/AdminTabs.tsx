@@ -6,15 +6,17 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AccountsPanel } from "@/features/accounts";
 import { CardAccountAdminPanel } from "@/features/card-account-admin";
 import { CustomersPanel } from "@/features/customers";
+import { OnboardingWizard } from "@/features/onboarding";
 import { usePermissions } from "@/lib/auth/usePermissions";
 
-const TABS = ["Accounts", "Customers", "Credit Cards"] as const;
+const TABS = ["Accounts", "Customers", "Credit Cards", "Onboarding"] as const;
 type Tab = (typeof TABS)[number];
 
 const PANELS: Record<Tab, React.ComponentType> = {
   Accounts: AccountsPanel,
   Customers: CustomersPanel,
   "Credit Cards": CardAccountAdminPanel,
+  Onboarding: OnboardingWizard,
 };
 
 /**
