@@ -26,6 +26,7 @@ It talks to `http://localhost:8000` by default; override with
 | Gateway           | [http://localhost:8000](http://localhost:8000) (docs at `/docs`) |
 | Flink dashboard   | [http://localhost:8081](http://localhost:8081)                   |
 | AKHQ (Kafka UI)   | [http://localhost:8080](http://localhost:8080)                   |
+| Kafka Connect     | [http://localhost:8083](http://localhost:8083) (Debezium, `/connectors/openbank-outbox/status`) |
 | Kafka (from host) | `localhost:9092`                                                 |
 
 
@@ -284,7 +285,35 @@ observable during development.
    resolution back out of Redis and returns it — not necessarily the same
    replica that accepted the original request.
 
+### How master data reaches Kafka: transactional outbox + CDC
 
+Customers, accounts, card accounts and cards are not decided by Flink:
+Postgres is their source of truth, because creating them needs global checks
+(the customer exists, the identification number is unique) that a stream
+keyed by one entity cannot answer. Writing the row to Postgres and then
+publishing to Kafka from the request would be a dual write: a crash between
+the two loses the event, or publishes one for a row that never committed.
+
+Instead, every master-data write also inserts its lifecycle event into the
+`outbox_events` table **in the same transaction** (the request's single
+`DbSession`, committed once in `get_db_session`). The row and its event
+commit together or not at all. Debezium (`kafka-connect`, configured in
+`debezium/outbox-connector.json`) reads the committed inserts from the
+Postgres WAL through a logical replication slot, and its outbox event router
+publishes each one to `<aggregate_type>-lifecycle`:
+
+| Topic | Key | Events |
+| --- | --- | --- |
+| `customer-lifecycle` | `customer_id` | `customer_created`, `customer_updated`, `customer_deactivated` |
+| `account-lifecycle` | `account_number` | `account_opened`, `account_updated`, `account_closed` |
+| `card-account-lifecycle` | `card_account_id` | `card_account_issued`, `card_account_limit_changed`, `card_account_status_changed`, `card_renewed`, `card_status_changed` |
+
+The value is the aggregate's state after the change plus `event_id`, `type`
+and `occurred_at`. The Kafka headers carry `id` (the `event_id`) and
+`eventType`. Delivery is **at-least-once**: after a restart Debezium resumes
+from its last WAL position, so a consumer must deduplicate on `event_id`.
+Payloads never contain a full card number, identification number, date of
+birth or gender.
 
 ### Built from load testing, not speculative design
 
@@ -342,6 +371,14 @@ Flink's internal state, which is what protects `balance` and `processed_ids`.
 - `POST /transfer` **does not wait for the broker ack**. A broker
 outage surfaces in the producer's delivery callback (logged), not in the HTTP
 response.
+- **The outbox table is never pruned.** Rows are append-only (the Debezium
+router drops deletes) and stay as an audit trail; a cleanup job is not
+implemented yet.
+- **The replication slot holds WAL while `kafka-connect` is down.** That is
+what makes delivery survive a Debezium outage, but a long-stopped connector
+grows the Postgres volume.
+- **No service consumes the lifecycle topics yet.** They are published for
+future consumers (notifications, search, analytics).
 - **Balances are Flink state, not a queryable store.** There is no
 `GET /accounts/{id}/balance`; the spec does not define one. Inspect state
 through the emitted events in AKHQ.
