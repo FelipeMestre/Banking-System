@@ -49,6 +49,7 @@ from ..infra.database.interfaces import (
     IAccountRepository,
     IAppliedRateRepository,
     ICardAccountAdminActionRepository,
+    IOutboxRepository,
     ICardAccountRepository,
     ICardMovementRepository,
     ICardRepository,
@@ -61,6 +62,7 @@ from ..infra.database.repositories import (
     PostgresAccountRepository,
     PostgresAppliedRateRepository,
     PostgresCardAccountAdminActionRepository,
+    PostgresOutboxRepository,
     PostgresCardAccountRepository,
     PostgresCardMovementRepository,
     PostgresCardRepository,
@@ -331,6 +333,13 @@ def get_admin_action_repository(session: DbSession) -> ICardAccountAdminActionRe
 AdminActionRepositoryDep = Annotated[
     ICardAccountAdminActionRepository, Depends(get_admin_action_repository)
 ]
+
+
+def get_outbox_repository(session: DbSession) -> IOutboxRepository:
+    return PostgresOutboxRepository(session)
+
+
+OutboxRepositoryDep = Annotated[IOutboxRepository, Depends(get_outbox_repository)]
 
 
 async def get_current_customer(
