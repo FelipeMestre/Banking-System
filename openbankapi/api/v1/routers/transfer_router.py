@@ -18,21 +18,14 @@ from contextlib import suppress
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from typing import Annotated
-
-from fastapi import Depends
-
 from openbankapi.api.v1.dtos.transfer_dto import TransferAcceptedDTO, TransferRequestDTO, TransferStatusDTO
 from openbankapi.config.dependencies import (
+    CurrentCustomerDep,
+    CurrentUserDep,
     SettingsDep,
     StatusRegistryDep,
     TransferServiceDep,
-    require_permissions,
 )
-
-ReadAdminDep = Annotated[dict, Depends(require_permissions("read:admin"))]
-WriteAdminDep = Annotated[dict, Depends(require_permissions("write:admin"))]
-
 
 
 LOG = logging.getLogger("openbankapi.transfer")
@@ -40,7 +33,9 @@ router = APIRouter(tags=["transfer"])
 
 
 @router.post("/transfer", status_code=202, response_model=TransferAcceptedDTO)
-async def request_transfer(body: TransferRequestDTO, service: TransferServiceDep, _claims: WriteAdminDep):
+async def request_transfer(body: TransferRequestDTO, service: TransferServiceDep, customer: CurrentCustomerDep):
+    """Any linked customer, from an account they own (403 otherwise)."""
+    await service.authorize_debit(customer.id, body.source_account)
     event = await service.request_transfer(
         source_account=body.source_account,
         destination_account=body.destination_account,
@@ -57,8 +52,10 @@ async def request_transfer(body: TransferRequestDTO, service: TransferServiceDep
     response_model=TransferStatusDTO,
     response_model_exclude_none=True,
 )
-async def transfer_status(request_id: str, registry: StatusRegistryDep, _claims: ReadAdminDep):
-    """REST-only read; WS /ws/transfer/{id} intentionally left out of RBAC (deferred)."""
+async def transfer_status(request_id: str, registry: StatusRegistryDep, _claims: CurrentUserDep):
+    """Any authenticated caller. `request_id` is a server-generated uuid4 only
+    the requester receives; per-request ownership is not tracked (the WS
+    below has no token at all, since browsers cannot send one)."""
     resolved = await registry.get(request_id)
     if resolved is None:
         return TransferStatusDTO(request_id=request_id, status="pending")

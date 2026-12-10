@@ -29,6 +29,7 @@ taking an HTTPConnection").
 from __future__ import annotations
 
 from typing import Annotated, Optional
+from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request
 from fastapi_plugin.fast_api_client import Auth0FastAPI
@@ -358,6 +359,35 @@ async def get_current_customer(
 
 
 CurrentCustomerDep = Annotated[Customer, Depends(get_current_customer)]
+
+ReadAdminDep = Annotated[dict, Depends(require_permissions("read:admin"))]
+
+
+class CustomerDataAccess:
+    """Who may read a customer's data: that customer, or a `read:admin` caller
+    (the admin panel looks at any customer). Unlike `CurrentCustomerDep` it does
+    not 404 an admin who has no customer of their own."""
+
+    def __init__(self, claims: dict, customers: ICustomerRepository):
+        self._claims = claims
+        self._customers = customers
+
+    async def may_read(self, customer_id: UUID) -> bool:
+        if "read:admin" in _effective_permissions(self._claims):
+            return True
+        caller = await self._customers.get_by_auth0_sub(self._claims.get("sub", ""))
+        return caller is not None and caller.id == customer_id
+
+    @property
+    def permissions(self) -> list[str]:
+        return _effective_permissions(self._claims)
+
+
+def get_customer_data_access(claims: CurrentUserDep, customers: CustomerRepositoryDep) -> CustomerDataAccess:
+    return CustomerDataAccess(claims, customers)
+
+
+CustomerDataAccessDep = Annotated[CustomerDataAccess, Depends(get_customer_data_access)]
 
 
 # --- domain services: plain classes, composed here where FastAPI is allowed -

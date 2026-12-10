@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 
-from openbankapi.api.v1.dtos.account_dto import AccountCreateDTO, AccountResponseDTO, AccountUpdateDTO
+from openbankapi.api.v1.dtos.account_dto import AccountCreateDTO, AccountResponseDTO, AccountUpdateDTO, RecipientDTO
 from openbankapi.api.v1.dtos.common import PageParams, PageResponse
 from openbankapi.api.v1.dtos.first_account_dto import FirstAccountCreateDTO, FirstAccountKycDTO
 from openbankapi.api.v1.dtos.transaction_dto import TransactionsPageDTO, TransactionsPageParams
@@ -117,12 +117,12 @@ async def create_first_account(
 
 @router.get("", response_model=PageResponse[AccountResponseDTO])
 async def list_all(
-    _claims: ReadAdminDep,
     repository: AccountRepositoryDep,
     customer: CurrentCustomerDep,
     page: PageParams = Depends(),
 ):
-    """Admin list — requires read:admin on top of customer scoping."""
+    """The caller's own accounts. Any linked customer, no permission needed:
+    `CurrentCustomerDep` scopes it to them (the cross-customer list is `/all`)."""
     result = await repository.list_by_customer(customer.id, limit=page.limit, offset=page.offset)
     return PageResponse(
         items=[AccountResponseDTO.model_validate(i) for i in result.items],
@@ -155,16 +155,39 @@ async def list_all_accounts(
     )
 
 
+@router.get("/{account_number}/recipient", response_model=RecipientDTO)
+async def recipient(
+    account_number: str,
+    repository: AccountRepositoryDep,
+    customer_repository: CustomerRepositoryDep,
+    _caller: CurrentCustomerDep,
+):
+    """The transfer form's recipient preview, for any linked customer (someone
+    who can transfer), so it is not an open directory of names. The full
+    account (`/{account_number}`) and customer records stay admin-only."""
+    account = await repository.get_by_account_number(account_number)
+    if account is None:
+        raise AccountNotFoundError(account_number)
+    holder = await customer_repository.get(account.customer_id)
+    if holder is None:
+        raise AccountNotFoundError(account_number)
+    return RecipientDTO(
+        account_number=account.account_number,
+        currency=account.currency,
+        first_name=holder.first_name,
+        last_name=holder.last_name,
+    )
+
+
 @router.get("/{account_number}/transactions", response_model=TransactionsPageDTO)
 async def list_transactions(
-    _claims: ReadAdminDep,
     account_number: str,
     repository: AccountRepositoryDep,
     customer: CurrentCustomerDep,
     service: TransactionServiceDep,
     page: TransactionsPageParams = Depends(),
 ):
-    """Requires read:admin plus ownership check."""
+    """The caller's own account only (403 for anyone else's), no permission needed."""
     account = await repository.get_by_account_number(account_number)
     if account is None:
         raise AccountNotFoundError(account_number)

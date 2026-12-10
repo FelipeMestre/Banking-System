@@ -27,7 +27,9 @@ from openbankapi.config.dependencies import (
     ForeignExchangeCacheServiceDep,
     OutboxRepositoryDep,
     PublisherDep,
+    ReadAdminDep,
     SettingsDep,
+    WriteAdminDep,
 )
 from openbankapi.domain.events import LifecycleEventType, card_event
 from openbankapi.domain.exceptions import (
@@ -43,6 +45,7 @@ router = APIRouter(prefix="/cards", tags=["cards"])
 
 @router.get("")
 async def list_all(
+    _claims: ReadAdminDep,
     cards: CardRepositoryDep,
     card_accounts: CardAccountRepositoryDep,
     customers: CustomerRepositoryDep,
@@ -116,8 +119,10 @@ async def request_purchase(
     publisher: PublisherDep,
     settings: SettingsDep,
     foreign_exchange_cache_service: ForeignExchangeCacheServiceDep,
+    _claims: WriteAdminDep,
 ):
-    """Structural checks only — never checks available credit here.
+    """Admin only: this is the purchase simulator (a merchant stands in for it
+    in a real bank). Structural checks only — never checks available credit here.
 
     Authorization against `credit_limit` happens downstream in the Card
     Service Flink job, keyed on `card_id`. `credit_limit` is read fresh
