@@ -117,12 +117,12 @@ async def create_first_account(
 
 @router.get("", response_model=PageResponse[AccountResponseDTO])
 async def list_all(
-    _claims: ReadAdminDep,
     repository: AccountRepositoryDep,
     customer: CurrentCustomerDep,
     page: PageParams = Depends(),
 ):
-    """Admin list — requires read:admin on top of customer scoping."""
+    """The caller's own accounts. Any linked customer, no permission needed:
+    `CurrentCustomerDep` scopes it to them (the cross-customer list is `/all`)."""
     result = await repository.list_by_customer(customer.id, limit=page.limit, offset=page.offset)
     return PageResponse(
         items=[AccountResponseDTO.model_validate(i) for i in result.items],
@@ -157,14 +157,13 @@ async def list_all_accounts(
 
 @router.get("/{account_number}/transactions", response_model=TransactionsPageDTO)
 async def list_transactions(
-    _claims: ReadAdminDep,
     account_number: str,
     repository: AccountRepositoryDep,
     customer: CurrentCustomerDep,
     service: TransactionServiceDep,
     page: TransactionsPageParams = Depends(),
 ):
-    """Requires read:admin plus ownership check."""
+    """The caller's own account only (403 for anyone else's), no permission needed."""
     account = await repository.get_by_account_number(account_number)
     if account is None:
         raise AccountNotFoundError(account_number)

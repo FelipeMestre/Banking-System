@@ -26,6 +26,7 @@ from ...infra.cache.services.foreign_exchange_cache_service import ForeignExchan
 from ...infra.database.interfaces.account_repository import IAccountRepository
 from ...infra.kafka.interfaces.event_publisher import IEventPublisher
 from ..events import TransferRequested
+from ..exceptions import AccountAccessForbiddenError, AccountNotFoundError
 from .conversion_service import convert
 
 
@@ -96,6 +97,20 @@ class TransferService:
         self._publisher = publisher
         self._account_repository = account_repository
         self._foreign_exchange_cache_service = foreign_exchange_cache_service
+
+    async def authorize_debit(self, customer_id: uuid.UUID, source_account: str) -> None:
+        """A customer may only move money out of an account they own.
+
+        404 for an account that does not exist, 403 for someone else's. Kept
+        apart from `request_transfer`, which stays a pure "append the request"
+        step: this is the caller's entitlement, checked before anything is
+        published.
+        """
+        source = await self._account_repository.get_by_account_number(source_account)
+        if source is None:
+            raise AccountNotFoundError(source_account)
+        if source.customer_id != customer_id:
+            raise AccountAccessForbiddenError(source_account)
 
     async def request_transfer(
         self,
