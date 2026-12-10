@@ -23,3 +23,8 @@ export interface FirstAccountKyc {
   date_of_birth: string;
   gender?: string;
 }
+
+/** Currencies an admin can open an account in (the gateway accepts any ISO
+ * 4217 code; these are the ones the rest of the app formats and converts). */
+export const ACCOUNT_CURRENCIES = ["USD", "EUR", "GBP"] as const;
+export type AccountCurrency = (typeof ACCOUNT_CURRENCIES)[number];
