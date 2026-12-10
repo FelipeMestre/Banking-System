@@ -52,3 +52,13 @@ def test_tickets_expire_in_seconds_not_minutes():
 
     _, _, ttl, _ = client.set_calls[0]
     assert ttl <= 30
+
+
+def test_an_empty_owner_is_refused_rather_than_shared():
+    access = _access()
+    for call in (access.record_owner("transfer", "r-1", ""), access.issue_ticket("transfer", "r-1", "")):
+        try:
+            asyncio.run(call)
+        except ValueError:
+            continue
+        raise AssertionError("an empty sub must never become an owner")

@@ -14,6 +14,7 @@ The JSON stays byte-compatible with v1 so the existing frontend keeps working.
 from __future__ import annotations
 
 import logging
+import uuid
 from contextlib import suppress
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -45,13 +46,16 @@ async def request_transfer(
     """Any linked customer, from an account they own (403 otherwise). The
     caller is recorded as the request's owner before the 202."""
     await service.authorize_debit(customer.id, body.source_account)
+    # Owner first: if Redis is down nothing is published, so a retry cannot duplicate the transfer.
+    request_id = str(uuid.uuid4())
+    await access.record_owner("transfer", request_id, claims.get("sub", ""))
     event = await service.request_transfer(
         source_account=body.source_account,
         destination_account=body.destination_account,
         amount=body.amount,
         description=body.description,
+        request_id=request_id,
     )
-    await access.record_owner("transfer", event.request_id, claims.get("sub", ""))
     return TransferAcceptedDTO(
         request_id=event.request_id, status="pending", fee_amount=event.fee_amount
     )

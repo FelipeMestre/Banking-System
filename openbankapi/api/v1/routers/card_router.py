@@ -174,6 +174,7 @@ async def request_purchase(
         "applied_rate": applied_rate,
         "ts": _now(),
     }
-    publisher.publish(topic=settings.card_events_topic, key=str(card_account.id), value=wire)
+    # Owner first: if Redis is down nothing is published, so a retry cannot duplicate it.
     await access.record_owner("purchase", request_id, claims.get("sub", ""))
+    publisher.publish(topic=settings.card_events_topic, key=str(card_account.id), value=wire)
     return PurchaseAcceptedDTO(request_id=request_id, status="pending")

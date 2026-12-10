@@ -202,3 +202,69 @@ def test_payment_and_purchase_websockets_also_require_a_ticket(path):
     with h.client:
         _customer_with_account(h)
         assert _rejected(h, path.format(id=uuid.uuid4())) == 1008
+
+
+# --- the owner is recorded before anything is published ---------------------------------
+
+
+class _OwnerStoreDown:
+    """Redis is unreachable when the owner is recorded."""
+
+    def __init__(self, real):
+        self._real = real
+
+    async def record_owner(self, *args, **kwargs):
+        raise ConnectionError("redis down")
+
+    def __getattr__(self, name):
+        return getattr(self._real, name)
+
+
+def _redis_down(h):
+    h.client.app.state.request_access = _OwnerStoreDown(h.request_access)
+
+
+def test_a_transfer_is_not_published_when_its_owner_cannot_be_recorded():
+    h = build()
+    with h.client:
+        own = _customer_with_account(h)
+        other = _stranger_account(h)
+        _redis_down(h)
+        with pytest.raises(ConnectionError):
+            h.client.post(
+                "/transfer",
+                json={"source_account": own.account_number, "destination_account": other.account_number, "amount": 500},
+            )
+
+    assert h.publisher.published == []  # a retry cannot duplicate a transfer that was never sent
+
+
+def test_a_card_payment_is_not_published_when_its_owner_cannot_be_recorded():
+    h = _card_harness()
+    with h.client:
+        own = _customer_with_account(h)
+        card_account, _ = _card_account_for(h, own)
+        _redis_down(h)
+        with pytest.raises(ConnectionError):
+            h.client.post(
+                f"/card-accounts/{card_account.id}/payments",
+                json={"amount": 100, "source_account": own.account_number},
+            )
+
+    assert h.publisher.published == []
+
+
+def test_a_purchase_is_not_published_when_its_owner_cannot_be_recorded():
+    h = _card_harness()
+    with h.client:
+        own = _customer_with_account(h)
+        _, card = _card_account_for(h, own)
+        _act_as(h, {"sub": "auth0|admin", "permissions": ["write:admin"]})
+        _redis_down(h)
+        with pytest.raises(ConnectionError):
+            h.client.post(
+                f"/cards/{card.card_number}/purchases",
+                json={"card_id": str(card.id), "amount": "10.00", "currency": "USD"},
+            )
+
+    assert h.publisher.published == []

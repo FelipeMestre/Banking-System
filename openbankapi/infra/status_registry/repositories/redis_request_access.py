@@ -17,18 +17,26 @@ from ..interfaces.status_registry_client import IStatusRegistryClient
 TICKET_TTL_SECONDS = 30
 
 
+def _require_owner(owner_sub: str) -> None:
+    # Fail fast: an empty sub would make every sub-less caller the same owner.
+    if not owner_sub:
+        raise ValueError("a request owner needs a non-empty Auth0 sub")
+
+
 class _RedisRequestAccess:
     def __init__(self, client: IStatusRegistryClient, status_ttl_seconds: int):
         self._client = client
         self._status_ttl_seconds = status_ttl_seconds
 
     async def record_owner(self, domain: StatusDomain, request_id: str, owner_sub: str) -> None:
+        _require_owner(owner_sub)
         await self._client.set(self._owner_key(domain, request_id), owner_sub, ex=self._status_ttl_seconds)
 
     async def owner_of(self, domain: StatusDomain, request_id: str) -> Optional[str]:
         return await self._client.get(self._owner_key(domain, request_id))
 
     async def issue_ticket(self, domain: StatusDomain, request_id: str, owner_sub: str) -> str:
+        _require_owner(owner_sub)
         ticket = secrets.token_urlsafe(32)
         payload = json.dumps({"domain": domain, "request_id": request_id, "sub": owner_sub})
         await self._client.set(f"ws-ticket:{ticket}", payload, ex=TICKET_TTL_SECONDS)

@@ -262,8 +262,9 @@ async def request_payment(
     }
     if conversion is not None:
         wire["conversion"] = conversion
+    # Owner first: if Redis is down nothing is published, so a retry cannot duplicate it.
+    await access.record_owner("payment", request_id, claims.get("sub", ""))
     publisher.publish(
         topic=settings.account_events_topic, key=paying_account.account_number, value=wire
     )
-    await access.record_owner("payment", request_id, claims.get("sub", ""))
     return CardPaymentAcceptedDTO(request_id=request_id, status="pending")
