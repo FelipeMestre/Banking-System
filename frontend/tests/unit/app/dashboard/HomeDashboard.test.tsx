@@ -116,10 +116,43 @@ describe("HomeDashboard", () => {
 
     expect(await screen.findByText("You don't have any accounts yet")).toBeInTheDocument();
     expect(screen.queryByText("no linked customer")).not.toBeInTheDocument();
+    expect(await screen.findByLabelText(/identification number/i)).toBeInTheDocument();
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: "Create an account" }));
+  it("a just-signed-up identity (404, no customer linked) gets the sign-up dialog without clicking", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ error: { message: "no linked customer" } }), { status: 404 }),
+    );
+
+    render(<HomeDashboard />);
 
     expect(await screen.findByLabelText(/identification number/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Accept and open accounts" })).toBeInTheDocument();
+  });
+
+  it("declining the auto-opened sign-up keeps it closed until the user asks again", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ error: { message: "no linked customer" } }), { status: 404 }),
+    );
+    render(<HomeDashboard />);
+    await screen.findByLabelText(/identification number/i);
+
+    fireEvent.click(screen.getByRole("button", { name: "Decline" }));
+
+    await waitFor(() => expect(screen.queryByLabelText(/identification number/i)).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Create an account" }));
+    expect(await screen.findByLabelText(/identification number/i)).toBeInTheDocument();
+  });
+
+  it("regression: a linked customer with zero accounts is not interrupted by an auto-opened dialog", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ items: [], total: 0, limit: 50, offset: 0 }), { status: 200 }),
+    );
+
+    render(<HomeDashboard />);
+
+    expect(await screen.findByText("You don't have any accounts yet")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Accept and open accounts" })).not.toBeInTheDocument();
   });
 
   it("regression: a genuinely empty list (200, zero accounts) opens the dialog with no KYC fields", async () => {
@@ -131,7 +164,7 @@ describe("HomeDashboard", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Create an account" }));
 
-    expect(await screen.findByRole("button", { name: "Accept and open account" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Accept and open accounts" })).toBeInTheDocument();
     expect(screen.queryByLabelText(/identification number/i)).not.toBeInTheDocument();
   });
 
@@ -166,16 +199,18 @@ describe("HomeDashboard", () => {
     expect(screen.queryByText("You don't have any accounts yet")).not.toBeInTheDocument();
   });
 
-  it("opens the T&C dialog, creates the account, and refetches the accounts list on success", async () => {
+  it("opens the T&C dialog, signs up, and refetches the accounts list on success", async () => {
     let accountCreated = false;
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
-      if (url.includes("/accounts/me") && init?.method === "POST") {
+      if (url.includes("/onboarding/me") && init?.method === "POST") {
         accountCreated = true;
         return new Response(
           JSON.stringify({
-            id: "a1", account_number: "1111111111111111", currency: "USD",
-            customer_id: "c1", balance: 0, status: "active",
+            customer: { id: "c1" },
+            accounts: ACCOUNTS_PAGE.items,
+            card_account: { id: "ca1", customer_id: "c1", paying_account_id: "a1", credit_limit: "1000.00", status: "active", used_credit: 0 },
+            card: { id: "k1", card_account_id: "ca1", card_number: "•••• •••• •••• 1234", expiration_date: "2031-12-31", status: "active" },
           }),
           { status: 201 },
         );
@@ -194,7 +229,7 @@ describe("HomeDashboard", () => {
     render(<HomeDashboard />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Create an account" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Accept and open account" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Accept and open accounts" }));
 
     await waitFor(() => expect(screen.getAllByText("USD").length).toBeGreaterThan(0));
   });
@@ -202,7 +237,7 @@ describe("HomeDashboard", () => {
   it("shows an inline error in the dialog and does not crash when creation fails with a 409", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
-      if (url.includes("/accounts/me") && init?.method === "POST") {
+      if (url.includes("/onboarding/me") && init?.method === "POST") {
         return new Response(
           JSON.stringify({ error: { message: "customer already owns an account" } }),
           { status: 409 },
@@ -214,7 +249,7 @@ describe("HomeDashboard", () => {
     render(<HomeDashboard />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Create an account" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Accept and open account" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Accept and open accounts" }));
 
     expect(await screen.findByText("customer already owns an account")).toBeInTheDocument();
   });

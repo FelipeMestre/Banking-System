@@ -18,4 +18,12 @@ describe("NoAccountsEmptyState", () => {
 
     expect(onCreateClick).toHaveBeenCalledTimes(1);
   });
+
+  it("describes what opening gives you, without the credit limit", () => {
+    render(<NoAccountsEmptyState onCreateClick={vi.fn()} />);
+
+    expect(screen.getByText(/USD, EUR and GBP/)).toBeInTheDocument();
+    expect(screen.getByText(/credit card/i)).toBeInTheDocument();
+    expect(screen.queryByText(/limit/i)).not.toBeInTheDocument();
+  });
 });

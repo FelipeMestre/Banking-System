@@ -1,3 +1,5 @@
+import type { CardAccount, MaskedCard } from "@/features/credit-cards/types";
+
 /** An account resource, as returned by GET /accounts. */
 export interface Account {
   id: string;
@@ -22,6 +24,14 @@ export interface FirstAccountKyc {
   /** `YYYY-MM-DD`. */
   date_of_birth: string;
   gender?: string;
+}
+
+/** Mirrors `OnboardingResponseDTO` (`POST /onboarding/me`). The card number
+ * arrives already masked. */
+export interface SignUpResult {
+  accounts: Account[];
+  card_account: CardAccount;
+  card: MaskedCard;
 }
 
 /** Currencies an admin can open an account in (the gateway accepts any ISO

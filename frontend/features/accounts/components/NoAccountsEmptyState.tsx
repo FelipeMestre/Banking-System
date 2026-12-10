@@ -19,7 +19,8 @@ export function NoAccountsEmptyState({ onCreateClick }: Props) {
       </div>
       <h2 className="font-heading text-lg font-bold">You don&apos;t have any accounts yet</h2>
       <p className="m-0 max-w-[360px] text-sm text-neutral-600">
-        Open your first account to start sending and receiving money. It only takes a moment.
+        Open an account in each of USD, EUR and GBP, plus a credit card, in a single step. It only
+        takes a moment.
       </p>
       <Button type="button" onClick={onCreateClick}>
         Create an account

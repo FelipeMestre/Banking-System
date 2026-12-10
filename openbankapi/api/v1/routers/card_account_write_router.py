@@ -41,7 +41,7 @@ from openbankapi.config.dependencies import (
     SettingsDep,
     WriteAdminDep,
 )
-from openbankapi.domain.events import LifecycleEventType, card_account_event, card_event
+from openbankapi.domain.events import LifecycleEventType, card_account_event, card_account_issued, card_event
 from openbankapi.domain.exceptions import (
     AccountAccessForbiddenError,
     AccountNotFoundError,
@@ -92,11 +92,7 @@ async def issue(
             "credit_limit": str(body.credit_limit),
         },
     )
-    await outbox.append(
-        card_account_event(
-            LifecycleEventType.CARD_ACCOUNT_ISSUED, card_account, card_id=str(card.id), card_last4=card.card_number[-4:]
-        )
-    )
+    await outbox.append(card_account_issued(card_account, card))
     return _issued_view(card_account, card)
 
 

@@ -7,6 +7,7 @@ from .lifecycle_event import (
     LifecycleEventType,
     account_event,
     card_account_event,
+    card_account_issued,
     card_event,
     customer_event,
 )
@@ -21,6 +22,7 @@ __all__ = [
     "TransferRequested",
     "account_event",
     "card_account_event",
+    "card_account_issued",
     "card_event",
     "customer_event",
 ]

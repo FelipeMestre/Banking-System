@@ -70,6 +70,9 @@ class Settings:
     close_day: int = 20
     due_date_offset_days: int = 20
     minimum_payment_rate: Decimal = Decimal("0.02")
+    # Credit limit of the card every self-service sign-up gets (POST /onboarding/me).
+    # A real bank would score the applicant here; this is the demo's flat policy.
+    standard_credit_limit: Decimal = Decimal("1000.00")
 
     # --- HTTP ---
     cors_allow_origins: Tuple[str, ...] = ("http://localhost:3000",)
@@ -140,6 +143,7 @@ class Settings:
             close_day=int(os.getenv("CLOSE_DAY", "20")),
             due_date_offset_days=int(os.getenv("DUE_DATE_OFFSET_DAYS", "20")),
             minimum_payment_rate=Decimal(os.getenv("MINIMUM_PAYMENT_RATE", "0.02")),
+            standard_credit_limit=Decimal(os.getenv("STANDARD_CREDIT_LIMIT", "1000.00")),
             cors_allow_origins=_tuple_from_env("CORS_ALLOW_ORIGINS", ("http://localhost:3000",)),
             websocket_timeout_seconds=float(os.getenv("WEBSOCKET_TIMEOUT_SECONDS", "30")),
             status_cache_size=int(os.getenv("STATUS_CACHE_SIZE", "10000")),

@@ -25,7 +25,7 @@ from openbankapi.config import Settings
 from openbankapi.domain.events import (
     LifecycleEventType,
     account_event,
-    card_account_event,
+    card_account_issued,
     customer_event,
 )
 from openbankapi.domain.service import AccountService
@@ -252,11 +252,7 @@ async def _ensure_card_accounts(sessionmaker, customer_id: UUID, paying_account_
         print(f"[card_accounts] created CardB {ca2.id} limit=10000 card={card2.card_number}")
         outbox = PostgresOutboxRepository(session)
         for ca, card in ((ca1, card1), (ca2, card2)):
-            await outbox.append(
-                card_account_event(
-                    LifecycleEventType.CARD_ACCOUNT_ISSUED, ca, card_id=str(card.id), card_last4=card.card_number[-4:]
-                )
-            )
+            await outbox.append(card_account_issued(ca, card))
         await session.commit()
         return [(ca1, card1), (ca2, card2)]
 
