@@ -44,4 +44,14 @@ describe("signUp", () => {
 
     await expect(signUp()).rejects.toEqual(new ApiError("customer already owns an account", 409));
   });
+
+  it("explains a 422 in sign-up terms, not with the gateway's generic transfer message", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ detail: [{ loc: ["body", "date_of_birth"], msg: "too young" }] }), { status: 422 }),
+    );
+
+    await expect(signUp()).rejects.toEqual(
+      new ApiError("Some of your details were not accepted. Check them and try again.", 422),
+    );
+  });
 });
