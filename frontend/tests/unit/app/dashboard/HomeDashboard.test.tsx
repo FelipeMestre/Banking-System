@@ -116,10 +116,43 @@ describe("HomeDashboard", () => {
 
     expect(await screen.findByText("You don't have any accounts yet")).toBeInTheDocument();
     expect(screen.queryByText("no linked customer")).not.toBeInTheDocument();
+    expect(await screen.findByLabelText(/identification number/i)).toBeInTheDocument();
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: "Create an account" }));
+  it("a just-signed-up identity (404, no customer linked) gets the sign-up dialog without clicking", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ error: { message: "no linked customer" } }), { status: 404 }),
+    );
+
+    render(<HomeDashboard />);
 
     expect(await screen.findByLabelText(/identification number/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Accept and open accounts" })).toBeInTheDocument();
+  });
+
+  it("declining the auto-opened sign-up keeps it closed until the user asks again", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ error: { message: "no linked customer" } }), { status: 404 }),
+    );
+    render(<HomeDashboard />);
+    await screen.findByLabelText(/identification number/i);
+
+    fireEvent.click(screen.getByRole("button", { name: "Decline" }));
+
+    await waitFor(() => expect(screen.queryByLabelText(/identification number/i)).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Create an account" }));
+    expect(await screen.findByLabelText(/identification number/i)).toBeInTheDocument();
+  });
+
+  it("regression: a linked customer with zero accounts is not interrupted by an auto-opened dialog", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ items: [], total: 0, limit: 50, offset: 0 }), { status: 200 }),
+    );
+
+    render(<HomeDashboard />);
+
+    expect(await screen.findByText("You don't have any accounts yet")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Accept and open accounts" })).not.toBeInTheDocument();
   });
 
   it("regression: a genuinely empty list (200, zero accounts) opens the dialog with no KYC fields", async () => {
