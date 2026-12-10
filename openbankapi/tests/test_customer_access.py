@@ -299,3 +299,15 @@ def test_payment_and_purchase_status_need_a_signed_in_caller():
 
     assert payment.status_code == 401
     assert purchase.status_code == 401
+
+
+def test_an_identity_with_no_customer_cannot_look_up_recipients():
+    """Only someone who can transfer (a linked customer) may resolve names, so
+    the lookup is not an open directory of account holders."""
+    h = build()
+    with h.client:
+        recipient = _named_stranger_account(h)
+        _act_as(h, {"sub": "auth0|no-customer-yet", "permissions": []})
+        response = h.client.get(f"/accounts/{recipient.account_number}/recipient")
+
+    assert response.status_code == 404

@@ -160,10 +160,11 @@ async def recipient(
     account_number: str,
     repository: AccountRepositoryDep,
     customer_repository: CustomerRepositoryDep,
-    _claims: CurrentUserDep,
+    _caller: CurrentCustomerDep,
 ):
-    """Any authenticated caller: the transfer form's recipient preview. The
-    full account (`/{account_number}`) and customer records stay admin-only."""
+    """The transfer form's recipient preview, for any linked customer (someone
+    who can transfer), so it is not an open directory of names. The full
+    account (`/{account_number}`) and customer records stay admin-only."""
     account = await repository.get_by_account_number(account_number)
     if account is None:
         raise AccountNotFoundError(account_number)
