@@ -53,3 +53,14 @@ class AccountResponseDTO(BaseModel):
     # Readable, never writable. Eventually consistent with the ledger (§3.6).
     balance: int
     status: str
+
+
+class RecipientDTO(BaseModel):
+    """What a transfer form may show about someone else's account: enough to
+    confirm the recipient and warn about a currency change, nothing more (no
+    balance, status, ids or personal details)."""
+
+    account_number: str
+    currency: str
+    first_name: str
+    last_name: str

@@ -1,13 +1,10 @@
 import { ApiError, authorizedFetch, describeFailure, gatewayOrigin } from "@/lib/api/client";
 import type { RecipientPreview } from "../types";
 
-interface AccountResponse {
+/** Mirrors `RecipientDTO`: only what the form shows about someone else's account. */
+interface RecipientResponse {
   account_number: string;
   currency: string;
-  customer_id: string;
-}
-
-interface CustomerResponse {
   first_name: string;
   last_name: string;
 }
@@ -17,34 +14,27 @@ function initialsOf(firstName: string, lastName: string): string {
 }
 
 /**
- * Looks up a transfer recipient by account number: GET /accounts/{n} for the
- * currency (needed for the cross-currency warning), then GET /customers/{id}
- * for the name to preview. Returns null only for a real 404 — "this account
- * doesn't exist" — never for a network failure or any other status, so the
- * caller can't confuse "not found" with "something broke".
+ * Looks up a transfer recipient by account number (GET
+ * /accounts/{n}/recipient): the currency, for the cross-currency warning, and
+ * the holder's name to preview. Any signed-in customer may call it; the full
+ * account and customer records stay admin-only. Returns null only for a real
+ * 404 — "this account doesn't exist" — never for a network failure or any
+ * other status, so the caller can't confuse "not found" with "something broke".
  */
 export async function findRecipient(accountNumber: string): Promise<RecipientPreview | null> {
-  const accountResponse = await authorizedFetch(
-    `${gatewayOrigin()}/accounts/${encodeURIComponent(accountNumber)}`,
+  const response = await authorizedFetch(
+    `${gatewayOrigin()}/accounts/${encodeURIComponent(accountNumber)}/recipient`,
   );
-  if (accountResponse.status === 404) return null;
-  if (!accountResponse.ok) {
-    throw new ApiError(await describeFailure(accountResponse), accountResponse.status);
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    throw new ApiError(await describeFailure(response), response.status);
   }
-  const account = (await accountResponse.json()) as AccountResponse;
-
-  const customerResponse = await authorizedFetch(
-    `${gatewayOrigin()}/customers/${encodeURIComponent(account.customer_id)}`,
-  );
-  if (!customerResponse.ok) {
-    throw new ApiError(await describeFailure(customerResponse), customerResponse.status);
-  }
-  const customer = (await customerResponse.json()) as CustomerResponse;
+  const recipient = (await response.json()) as RecipientResponse;
 
   return {
-    account_number: account.account_number,
-    currency: account.currency,
-    name: `${customer.first_name} ${customer.last_name}`,
-    initials: initialsOf(customer.first_name, customer.last_name),
+    account_number: recipient.account_number,
+    currency: recipient.currency,
+    name: `${recipient.first_name} ${recipient.last_name}`,
+    initials: initialsOf(recipient.first_name, recipient.last_name),
   };
 }

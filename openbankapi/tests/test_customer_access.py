@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from datetime import date
 
 from openbankapi.tests.conftest import build
 from openbankapi.tests.test_first_account_creation import _link_current_customer
@@ -111,3 +112,57 @@ def test_a_customer_without_permissions_reads_a_transfer_status():
 
     assert response.status_code == 200
     assert response.json()["status"] == "pending"
+
+
+# --- S4: recipient lookup for the transfer form ------------------------------------
+
+
+def _named_stranger_account(h):
+    customer = asyncio.run(
+        h.customers.create(
+            identification_number="ID-RECIPIENT",
+            first_name="Grace",
+            last_name="Hopper",
+            date_of_birth=date(1980, 1, 1),
+            gender=None,
+        )
+    )
+    h.accounts.known_customers.add(customer.id)
+    return asyncio.run(h.accounts.create(currency="EUR", customer_id=customer.id))
+
+
+def test_a_customer_previews_a_recipient_with_only_what_the_transfer_form_shows():
+    h = build()
+    with h.client:
+        _customer_with_account(h)
+        recipient = _named_stranger_account(h)
+        response = h.client.get(f"/accounts/{recipient.account_number}/recipient")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "account_number": recipient.account_number,
+        "currency": "EUR",
+        "first_name": "Grace",
+        "last_name": "Hopper",
+    }
+
+
+def test_previewing_an_unknown_recipient_is_404():
+    h = build()
+    with h.client:
+        _customer_with_account(h)
+        response = h.client.get("/accounts/9999999999999999/recipient")
+
+    assert response.status_code == 404
+
+
+def test_the_full_account_and_customer_records_stay_admin_only():
+    h = build()
+    with h.client:
+        _customer_with_account(h)
+        recipient = _named_stranger_account(h)
+        account = h.client.get(f"/accounts/{recipient.account_number}")
+        customer = h.client.get(f"/customers/{recipient.customer_id}")
+
+    assert account.status_code == 403
+    assert customer.status_code == 403

@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 
-from openbankapi.api.v1.dtos.account_dto import AccountCreateDTO, AccountResponseDTO, AccountUpdateDTO
+from openbankapi.api.v1.dtos.account_dto import AccountCreateDTO, AccountResponseDTO, AccountUpdateDTO, RecipientDTO
 from openbankapi.api.v1.dtos.common import PageParams, PageResponse
 from openbankapi.api.v1.dtos.first_account_dto import FirstAccountCreateDTO, FirstAccountKycDTO
 from openbankapi.api.v1.dtos.transaction_dto import TransactionsPageDTO, TransactionsPageParams
@@ -152,6 +152,29 @@ async def list_all_accounts(
     return PageResponse(
         items=[AccountResponseDTO.model_validate(i) for i in result.items],
         total=result.total, limit=result.limit, offset=result.offset,
+    )
+
+
+@router.get("/{account_number}/recipient", response_model=RecipientDTO)
+async def recipient(
+    account_number: str,
+    repository: AccountRepositoryDep,
+    customer_repository: CustomerRepositoryDep,
+    _claims: CurrentUserDep,
+):
+    """Any authenticated caller: the transfer form's recipient preview. The
+    full account (`/{account_number}`) and customer records stay admin-only."""
+    account = await repository.get_by_account_number(account_number)
+    if account is None:
+        raise AccountNotFoundError(account_number)
+    holder = await customer_repository.get(account.customer_id)
+    if holder is None:
+        raise AccountNotFoundError(account_number)
+    return RecipientDTO(
+        account_number=account.account_number,
+        currency=account.currency,
+        first_name=holder.first_name,
+        last_name=holder.last_name,
     )
 
 
