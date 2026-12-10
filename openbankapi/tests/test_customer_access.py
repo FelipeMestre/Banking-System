@@ -6,7 +6,11 @@ import asyncio
 import uuid
 from datetime import date
 
+from fastapi import HTTPException
+
+from openbankapi.config.dependencies import get_current_user
 from openbankapi.tests.conftest import build
+from openbankapi.tests.fakes import FakeCardAccountRepository, FakeCardRepository
 from openbankapi.tests.test_first_account_creation import _link_current_customer
 
 OWNER_SUB = "auth0|owner"
@@ -166,3 +170,132 @@ def test_the_full_account_and_customer_records_stay_admin_only():
 
     assert account.status_code == 403
     assert customer.status_code == 403
+
+
+# --- S5: card endpoints that had no auth at all --------------------------------------
+
+_ADMIN = {"sub": "auth0|admin", "permissions": ["read:admin", "write:admin"]}
+
+
+class _AnyIdIsKnown:
+    def __contains__(self, _item) -> bool:
+        return True
+
+
+def _card_harness():
+    return build(
+        card_accounts=FakeCardAccountRepository(known_customers=_AnyIdIsKnown(), known_accounts=_AnyIdIsKnown()),
+        cards=FakeCardRepository(),
+    )
+
+
+def _card_account_for(h, account):
+    card_account = asyncio.run(
+        h.card_accounts.create(customer_id=account.customer_id, paying_account_id=account.id, credit_limit=1000)
+    )
+    card = asyncio.run(h.cards.create(card_account_id=card_account.id, expiration_date=date(2031, 12, 31)))
+    return card_account, card
+
+
+def _act_as(h, claims):
+    async def _claims():
+        return claims
+
+    h.client.app.dependency_overrides[get_current_user] = _claims
+
+
+def test_a_customer_lists_their_own_card_accounts_but_not_someone_elses():
+    h = _card_harness()
+    with h.client:
+        own = _customer_with_account(h)
+        other = _stranger_account(h)
+        _card_account_for(h, own)
+        _card_account_for(h, other)
+        mine = h.client.get("/card-accounts", params={"customer_id": str(own.customer_id)})
+        theirs = h.client.get("/card-accounts", params={"customer_id": str(other.customer_id)})
+
+    assert mine.status_code == 200
+    assert mine.json()["total"] == 1
+    assert theirs.status_code == 403
+
+
+def test_a_customer_reads_their_own_card_account_but_not_someone_elses():
+    h = _card_harness()
+    with h.client:
+        own = _customer_with_account(h)
+        other = _stranger_account(h)
+        own_card_account, _ = _card_account_for(h, own)
+        other_card_account, _ = _card_account_for(h, other)
+        mine = h.client.get(f"/card-accounts/{own_card_account.id}")
+        theirs = h.client.get(f"/card-accounts/{other_card_account.id}")
+
+    assert mine.status_code == 200
+    assert theirs.status_code == 403
+
+
+def test_an_admin_with_read_admin_reads_any_customers_card_accounts():
+    h = _card_harness()
+    with h.client:
+        other = _stranger_account(h)
+        card_account, _ = _card_account_for(h, other)
+        _act_as(h, _ADMIN)
+        listed = h.client.get("/card-accounts", params={"customer_id": str(other.customer_id)})
+        single = h.client.get(f"/card-accounts/{card_account.id}")
+
+    assert listed.status_code == 200
+    assert single.status_code == 200
+
+
+def test_a_customer_pays_their_own_card_but_not_someone_elses():
+    h = _card_harness()
+    with h.client:
+        own = _customer_with_account(h)
+        other = _stranger_account(h)
+        own_card_account, _ = _card_account_for(h, own)
+        other_card_account, _ = _card_account_for(h, other)
+        mine = h.client.post(
+            f"/card-accounts/{own_card_account.id}/payments",
+            json={"amount": 100, "source_account": own.account_number},
+        )
+        published_after_mine = len(h.publisher.published)
+        theirs = h.client.post(
+            f"/card-accounts/{other_card_account.id}/payments",
+            json={"amount": 100, "source_account": other.account_number},
+        )
+
+    assert mine.status_code == 202
+    assert theirs.status_code == 403
+    assert len(h.publisher.published) == published_after_mine
+
+
+def test_the_card_list_and_purchase_simulator_are_admin_only():
+    h = _card_harness()
+    with h.client:
+        own = _customer_with_account(h)
+        _, card = _card_account_for(h, own)
+        cards = h.client.get("/cards")
+        purchase = h.client.post(
+            f"/cards/{card.card_number}/purchases",
+            json={"card_id": str(card.id), "amount": "10.00", "currency": "USD"},
+        )
+        _act_as(h, _ADMIN)
+        admin_cards = h.client.get("/cards")
+
+    assert cards.status_code == 403
+    assert purchase.status_code == 403
+    assert admin_cards.status_code == 200
+
+
+def test_payment_and_purchase_status_need_a_signed_in_caller():
+    h = build()
+
+    async def _no_token():
+        raise HTTPException(status_code=401, detail={"error": "invalid_token"})
+
+    h.client.app.dependency_overrides[get_current_user] = _no_token
+    with h.client:
+        payment = h.client.get("/payments/r-1/status")
+        purchase = h.client.get("/purchases/r-1/status")
+
+    assert payment.status_code == 401
+    assert purchase.status_code == 401

@@ -44,8 +44,11 @@ def payments_harness():
     card_accounts = FakeCardAccountRepository(known_customers={customer_id}, known_accounts={paying_account.id})
     cards = FakeCardRepository()
     h2 = build(accounts=accounts, card_accounts=card_accounts, cards=cards)
+    h2.customers.rows[owner.id] = owner
+    # Acts as the card's owner (only the owner may pay it); write:admin only
+    # because the tests issue the card account first, as an admin would.
     h2.client.app.dependency_overrides[get_current_user] = lambda: {
-        "sub": "auth0|test",
+        "sub": "auth0|owner",
         "permissions": ["write:admin"],
     }
     h2.customer_id, h2.paying_account_id, h2.paying_account = customer_id, paying_account.id, paying_account
