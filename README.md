@@ -352,6 +352,10 @@ The card's limit is the server's standard one (`STANDARD_CREDIT_LIMIT`, default
 `1000.00`). The client cannot choose it and the sign-up form does not show it.
 A real bank would score the applicant at this point.
 
+The architecture behind it (Postgres-first master data published by CDC) and
+the security fixes it required are written up in
+[docs/signup_changes.md](docs/signup_changes.md).
+
 ### Built from load testing, not speculative design
 
 The worker split and the Flink consolidation above weren't designed
