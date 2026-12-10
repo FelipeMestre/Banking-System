@@ -75,6 +75,7 @@ from ..infra.database.repositories import (
 )
 from ..infra.database.config.session import DbSession
 from ..infra.kafka.interfaces.event_publisher import IEventPublisher
+from ..infra.status_registry.interfaces.request_access import IRequestAccess, StatusDomain
 from ..infra.status_registry.interfaces.status_registry import IStatusRegistry
 
 # --- process-wide singletons, read back off app.state -----------------------
@@ -106,6 +107,23 @@ def get_status_registry(conn: HTTPConnection) -> IStatusRegistry:
 
 
 StatusRegistryDep = Annotated[IStatusRegistry, Depends(get_status_registry)]
+
+
+def get_request_access(conn: HTTPConnection) -> IRequestAccess:
+    return conn.app.state.request_access
+
+
+RequestAccessDep = Annotated[IRequestAccess, Depends(get_request_access)]
+
+
+async def may_follow_request(
+    access: IRequestAccess, domain: StatusDomain, request_id: str, claims: dict
+) -> bool:
+    """The request's owner, or a read:admin caller, may read its status."""
+    if "read:admin" in _effective_permissions(claims):
+        return True
+    owner = await access.owner_of(domain, request_id)
+    return owner is not None and owner == claims.get("sub")
 
 
 def get_purchase_status_registry(conn: HTTPConnection) -> IStatusRegistry:

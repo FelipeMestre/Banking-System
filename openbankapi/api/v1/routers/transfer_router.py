@@ -19,9 +19,11 @@ from contextlib import suppress
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from openbankapi.api.v1.dtos.transfer_dto import TransferAcceptedDTO, TransferRequestDTO, TransferStatusDTO
+from openbankapi.api.v1.services.status_access import admit_status_socket, ensure_may_follow
 from openbankapi.config.dependencies import (
     CurrentCustomerDep,
     CurrentUserDep,
+    RequestAccessDep,
     SettingsDep,
     StatusRegistryDep,
     TransferServiceDep,
@@ -33,8 +35,15 @@ router = APIRouter(tags=["transfer"])
 
 
 @router.post("/transfer", status_code=202, response_model=TransferAcceptedDTO)
-async def request_transfer(body: TransferRequestDTO, service: TransferServiceDep, customer: CurrentCustomerDep):
-    """Any linked customer, from an account they own (403 otherwise)."""
+async def request_transfer(
+    body: TransferRequestDTO,
+    service: TransferServiceDep,
+    customer: CurrentCustomerDep,
+    claims: CurrentUserDep,
+    access: RequestAccessDep,
+):
+    """Any linked customer, from an account they own (403 otherwise). The
+    caller is recorded as the request's owner before the 202."""
     await service.authorize_debit(customer.id, body.source_account)
     event = await service.request_transfer(
         source_account=body.source_account,
@@ -42,6 +51,7 @@ async def request_transfer(body: TransferRequestDTO, service: TransferServiceDep
         amount=body.amount,
         description=body.description,
     )
+    await access.record_owner("transfer", event.request_id, claims.get("sub", ""))
     return TransferAcceptedDTO(
         request_id=event.request_id, status="pending", fee_amount=event.fee_amount
     )
@@ -52,10 +62,11 @@ async def request_transfer(body: TransferRequestDTO, service: TransferServiceDep
     response_model=TransferStatusDTO,
     response_model_exclude_none=True,
 )
-async def transfer_status(request_id: str, registry: StatusRegistryDep, _claims: CurrentUserDep):
-    """Any authenticated caller. `request_id` is a server-generated uuid4 only
-    the requester receives; per-request ownership is not tracked (the WS
-    below has no token at all, since browsers cannot send one)."""
+async def transfer_status(
+    request_id: str, registry: StatusRegistryDep, claims: CurrentUserDep, access: RequestAccessDep
+):
+    """The transfer's owner or a read:admin caller; 404 for anyone else."""
+    await ensure_may_follow(access, "transfer", request_id, claims)
     resolved = await registry.get(request_id)
     if resolved is None:
         return TransferStatusDTO(request_id=request_id, status="pending")
@@ -64,8 +75,15 @@ async def transfer_status(request_id: str, registry: StatusRegistryDep, _claims:
 
 @router.websocket("/ws/transfer/{request_id}")
 async def transfer_status_socket(
-    websocket: WebSocket, request_id: str, registry: StatusRegistryDep, settings: SettingsDep
+    websocket: WebSocket,
+    request_id: str,
+    registry: StatusRegistryDep,
+    settings: SettingsDep,
+    access: RequestAccessDep,
 ):
+    """Opened with `?ticket=` from `POST /ws-tickets`, from an allowed Origin."""
+    if not await admit_status_socket(websocket, "transfer", request_id, access, settings):
+        return
     await websocket.accept()
     try:
         resolved = await registry.wait_for(

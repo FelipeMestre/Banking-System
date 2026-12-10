@@ -27,6 +27,7 @@ from .api.v1.services import error_handlers
 from .api.v1 import main as main_controller
 from .infra.cache.interfaces.cache_service import ICacheService
 from .infra.kafka.interfaces.event_publisher import IEventPublisher
+from .infra.status_registry.interfaces.request_access import IRequestAccess
 from .infra.status_registry.interfaces.status_registry import IStatusRegistry
 
 
@@ -42,6 +43,7 @@ def create_app(
     card_payment_settlement_registry: IStatusRegistry,
     deposit_status_registry: IStatusRegistry,
     withdrawal_status_registry: IStatusRegistry,
+    request_access: IRequestAccess,
     auth0: Optional[Auth0FastAPI] = None,
     on_start: Optional[Callable[[asyncio.AbstractEventLoop], None]] = None,
     on_stop: Optional[Callable[[], None]] = None,
@@ -92,6 +94,7 @@ def create_app(
     app.state.card_payment_settlement_registry = resolved_card_payment_settlement_registry
     app.state.deposit_status_registry = resolved_deposit_status_registry
     app.state.withdrawal_status_registry = resolved_withdrawal_status_registry
+    app.state.request_access = request_access
     app.state.auth0 = auth0
     app.state.foreign_exchange_cache_service = foreign_exchange_cache_service
 

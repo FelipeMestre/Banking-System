@@ -86,7 +86,7 @@ def test_websocket_resolves_immediately_once_the_real_decision_is_applied():
     )
     conftest.resolve_sync(harness.client.app.state.card_payment_status_registry, decision.card_status_events[0])
 
-    with harness.client.websocket_connect(f"/ws/payments/{request_id}") as websocket:
+    with harness.client.websocket_connect(f"/ws/payments/{request_id}?ticket={conftest.status_ticket(harness, 'payment', request_id)}") as websocket:
         message = websocket.receive_json()
 
     assert message["status"] == "approved"

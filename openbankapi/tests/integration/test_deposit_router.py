@@ -7,6 +7,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from openbankapi.app import create_app
+from openbankapi.infra.status_registry.repositories import get_redis_request_access
+from openbankapi.tests.unit.status_registry.fake_redis_client import FakeRedisStatusRegistryClient
 from openbankapi.config import Settings
 from openbankapi.config.dependencies import get_current_user, get_account_repository
 from openbankapi.infra.status_registry.repositories.fake_status_registry import (
@@ -39,6 +41,7 @@ def _make_app_with_fakes(account_repo=None, registry=None, publisher=None, fx_ca
         card_payment_settlement_registry=FakeStatusRegistry(),
         deposit_status_registry=registry,
         withdrawal_status_registry=FakeStatusRegistry(),
+        request_access=get_redis_request_access(FakeRedisStatusRegistryClient(), status_ttl_seconds=240),
         foreign_exchange_cache_service=fx_cache,  # type: ignore
     )
     # override account repo

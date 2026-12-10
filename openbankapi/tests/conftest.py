@@ -60,6 +60,8 @@ from .fakes import (
     FakeForeignExchangeRepository,
 )
 from .db_fixtures import TEST_DATABASE_DSN, migrate_to_head
+from openbankapi.infra.status_registry.repositories import get_redis_request_access
+from openbankapi.tests.unit.status_registry.fake_redis_client import FakeRedisStatusRegistryClient
 
 
 class Harness:
@@ -134,6 +136,7 @@ def build(
     statements = statements or FakeStatementRepository()
     admin_actions = admin_actions or FakeCardAccountAdminActionRepository()
     outbox = outbox if outbox is not None else FakeOutboxRepository()
+    request_access = get_redis_request_access(FakeRedisStatusRegistryClient(), status_ttl_seconds=240)
 
     app = create_app(
         settings=settings,
@@ -146,6 +149,7 @@ def build(
         card_payment_settlement_registry=card_payment_settlement_registry,
         deposit_status_registry=deposit_status_registry,
         withdrawal_status_registry=withdrawal_status_registry,
+        request_access=request_access,
         foreign_exchange_cache_service=fx_cache_service,  # type: ignore[call-arg]
     )
     app.dependency_overrides[get_customer_repository] = lambda: customers
@@ -174,7 +178,18 @@ def build(
                    (customers, accounts, transactions), settings, fx_cache_service, fx_repo,
                    card_accounts, cards, card_movements, installments, applied_rates, statements, admin_actions)
     harness.outbox = outbox
+    harness.request_access = request_access
     return harness
+
+
+def status_ticket(h, domain: str, request_id: str) -> str:
+    """The one-time websocket ticket `POST /ws-tickets` would hand the request's owner."""
+    return asyncio.run(h.request_access.issue_ticket(domain, request_id, "test-owner"))
+
+
+def own_request(h, domain: str, request_id: str, sub: str) -> None:
+    """Record `sub` as the request's owner, as accepting the request does."""
+    asyncio.run(h.request_access.record_owner(domain, request_id, sub))
 
 
 @pytest.fixture

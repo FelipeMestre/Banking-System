@@ -39,6 +39,7 @@ from .infra.foreign_exchange_service.repository.frankfurter_repository import (
     FrankfurterRepository,
 )
 from .infra.kafka.repositories import KafkaEventPublisherRepository
+from .infra.status_registry.repositories.redis_request_access import get_redis_request_access
 from .infra.status_registry.repositories.redis_status_registry import (
     get_redis_status_registry,
 )
@@ -126,6 +127,10 @@ withdrawal_status_registry = get_redis_status_registry(
     settings.status_ttl_seconds,
     _status_resolve_semaphore,
 )
+
+# Who made each in-flight request, and one-time websocket tickets: on the same
+# Redis client, with the status TTL so an owner never outlives its verdict.
+request_access = get_redis_request_access(_status_registry_client, settings.status_ttl_seconds)
 
 ALL_STATUS_REGISTRIES = (
     status_registry,

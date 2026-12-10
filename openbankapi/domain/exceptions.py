@@ -239,3 +239,11 @@ class InvalidAdminIdentityError(DomainError):
     def __init__(self):
         super().__init__("admin identity (sub) is missing or empty")
 
+
+
+class StatusRequestNotFoundError(NotFoundError):
+    """A status read for a request the caller did not make, or that does not
+    exist (anymore). -> 404, the same answer for both, so ids cannot be probed."""
+
+    def __init__(self, request_id: object):
+        super().__init__("request", request_id)

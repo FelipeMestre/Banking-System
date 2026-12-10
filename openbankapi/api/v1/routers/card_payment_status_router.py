@@ -30,8 +30,10 @@ from openbankapi.config.dependencies import (
     CardPaymentSettlementRegistryDep,
     CardPaymentStatusRegistryDep,
     CurrentUserDep,
+    RequestAccessDep,
     SettingsDep,
 )
+from openbankapi.api.v1.services.status_access import admit_status_socket, ensure_may_follow
 
 LOG = logging.getLogger("openbankapi.card_payment")
 router = APIRouter(tags=["card-payments"])
@@ -46,10 +48,11 @@ async def card_payment_status(
     request_id: str,
     registry: CardPaymentStatusRegistryDep,
     settlement_registry: CardPaymentSettlementRegistryDep,
-    _claims: CurrentUserDep,
+    claims: CurrentUserDep,
+    access: RequestAccessDep,
 ):
-    """Any signed-in caller; `request_id` is a server-generated uuid4 only the
-    requester receives (the WS below cannot carry a token)."""
+    """The payment's owner or a read:admin caller; 404 for anyone else."""
+    await ensure_may_follow(access, "payment", request_id, claims)
     settled = await settlement_registry.get(request_id)
     if settled is not None:
         return CardPaymentStatusDTO(**settled)
@@ -66,7 +69,11 @@ async def card_payment_status_socket(
     registry: CardPaymentStatusRegistryDep,
     settlement_registry: CardPaymentSettlementRegistryDep,
     settings: SettingsDep,
+    access: RequestAccessDep,
 ):
+    """Opened with `?ticket=` from `POST /ws-tickets`, from an allowed Origin."""
+    if not await admit_status_socket(websocket, "payment", request_id, access, settings):
+        return
     await websocket.accept()
     try:
         resolved = await registry.wait_for(
