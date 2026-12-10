@@ -180,7 +180,7 @@ admin endpoints keep `read:admin` / `write:admin`.
 | Endpoint | Before | After |
 |----------|--------|-------|
 | `GET /accounts`, `GET /accounts/{n}/transactions` | `read:admin` | the caller's own accounts |
-| `POST /transfer` | `write:admin`, **source account never checked** | linked customer; the source must be theirs (404 unknown, 403 someone else's), checked by `TransferService.authorize_debit` before anything is published |
+| `POST /transfer` | `write:admin`, **source account never checked** | linked customer; the source must be theirs (404 unknown, 403 someone else's) and active, and the destination must exist and be active (404 / 409), checked by `TransferService.authorize_transfer` before anything is published |
 | Recipient lookup in the transfer form | two admin endpoints exposing the full account and customer | `GET /accounts/{n}/recipient`: account number, currency and holder name only, for linked customers |
 | `GET /card-accounts?customer_id=`, `GET /card-accounts/{id}` | **no authentication** | the owner, or `read:admin` (admin panel) |
 | `POST /card-accounts/{id}/payments` | **no authentication** | only the card account's owner |
@@ -218,6 +218,15 @@ Why a ticket and not the alternatives: a token in the query string leaks a
 long-lived JWT into proxy and server logs; a token in the first message keeps
 unauthenticated sockets open for a while; a token in `Sec-WebSocket-Protocol`
 abuses protocol negotiation and is logged by some proxies.
+
+### 3.3 Transfers to accounts that do not exist (#38)
+
+Flink credits whatever account key a transfer names. A transfer to a number no
+account owns debited the source and parked the money in a ledger nobody could
+reach. The API now refuses it before publishing: the destination must exist
+(404) and be active (409), and so must the caller's source. Postgres is the
+source of truth for which accounts exist; a Flink-side compensation fed by
+`account-lifecycle` remains possible as defense in depth.
 
 ---
 
@@ -258,7 +267,5 @@ abuses protocol negotiation and is logged by some proxies.
 - **The recipient lookup has no rate limit.**
 - **Admins who are not customers can no longer transfer or pay cards**; no
   admin screen does.
-- **A transfer to a non-existent destination is still accepted** and left to
-  Flink (pre-existing).
 - **The seed's opening balance is still a Postgres-then-Kafka dual write**
   (pre-existing; the seed is demo-only).
