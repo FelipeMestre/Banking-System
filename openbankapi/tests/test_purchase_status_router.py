@@ -72,7 +72,7 @@ def test_websocket_receives_an_already_resolved_verdict_immediately():
         {"request_id": request_id, "status": "approved", "ts": "2026-01-01T00:00:00Z"}
     )
 
-    with harness.client.websocket_connect(f"/ws/purchases/{request_id}") as websocket:
+    with harness.client.websocket_connect(f"/ws/purchases/{request_id}?ticket={conftest.status_ticket(harness, 'purchase', request_id)}") as websocket:
         message = websocket.receive_json()
 
     assert message["status"] == "approved"
@@ -82,7 +82,7 @@ def test_websocket_times_out_to_pending_when_never_resolved():
     harness = conftest.build()
     request_id = str(uuid.uuid4())
 
-    with harness.client.websocket_connect(f"/ws/purchases/{request_id}") as websocket:
+    with harness.client.websocket_connect(f"/ws/purchases/{request_id}?ticket={conftest.status_ticket(harness, 'purchase', request_id)}") as websocket:
         message = websocket.receive_json()
 
     assert message == {"request_id": request_id, "status": "pending"}

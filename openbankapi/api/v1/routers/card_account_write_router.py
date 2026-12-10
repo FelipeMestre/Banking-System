@@ -36,9 +36,11 @@ from openbankapi.config.dependencies import (
     CardMovementRepositoryDep,
     CardRepositoryDep,
     CurrentCustomerDep,
+    CurrentUserDep,
     ForeignExchangeCacheServiceDep,
     OutboxRepositoryDep,
     PublisherDep,
+    RequestAccessDep,
     SettingsDep,
     WriteAdminDep,
 )
@@ -217,8 +219,11 @@ async def request_payment(
     settings: SettingsDep,
     foreign_exchange_cache_service: ForeignExchangeCacheServiceDep,
     customer: CurrentCustomerDep,
+    claims: CurrentUserDep,
+    access: RequestAccessDep,
 ):
-    """Only the card account's owner pays it, from one of their own accounts."""
+    """Only the card account's owner pays it, from one of their own accounts.
+    The caller is recorded as the request's owner before the 202."""
     card_account = await card_accounts.get_by_id(card_account_id)
     if card_account is None:
         raise CardAccountNotFoundError(card_account_id)
@@ -257,6 +262,8 @@ async def request_payment(
     }
     if conversion is not None:
         wire["conversion"] = conversion
+    # Owner first: if Redis is down nothing is published, so a retry cannot duplicate it.
+    await access.record_owner("payment", request_id, claims.get("sub", ""))
     publisher.publish(
         topic=settings.account_events_topic, key=paying_account.account_number, value=wire
     )

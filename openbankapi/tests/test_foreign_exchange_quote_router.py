@@ -10,6 +10,9 @@ use the synchronous `TestClient` via `conftest.py`'s `build()` harness. No
 
 from __future__ import annotations
 
+from openbankapi.infra.status_registry.repositories import get_redis_request_access
+from openbankapi.tests.unit.status_registry.fake_redis_client import FakeRedisStatusRegistryClient
+
 import asyncio
 from pathlib import Path
 
@@ -80,6 +83,7 @@ def _build_app(*, rates=None, raise_error=None):
         card_payment_settlement_registry=FakeStatusRegistry(),
         deposit_status_registry=FakeStatusRegistry(),
         withdrawal_status_registry=FakeStatusRegistry(),
+        request_access=get_redis_request_access(FakeRedisStatusRegistryClient(), status_ttl_seconds=240),
         foreign_exchange_cache_service=fx_cache_service,
     )
 

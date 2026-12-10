@@ -59,7 +59,7 @@ def test_websocket_receives_an_already_resolved_verdict_immediately():
         {"request_id": request_id, "status": "approved", "ts": "2026-01-01T00:00:00Z"}
     )
 
-    with harness.client.websocket_connect(f"/ws/payments/{request_id}") as websocket:
+    with harness.client.websocket_connect(f"/ws/payments/{request_id}?ticket={conftest.status_ticket(harness, 'payment', request_id)}") as websocket:
         message = websocket.receive_json()
 
     assert message["status"] == "approved"
@@ -69,7 +69,7 @@ def test_websocket_times_out_to_pending_when_never_resolved():
     harness = conftest.build()
     request_id = str(uuid.uuid4())
 
-    with harness.client.websocket_connect(f"/ws/payments/{request_id}") as websocket:
+    with harness.client.websocket_connect(f"/ws/payments/{request_id}?ticket={conftest.status_ticket(harness, 'payment', request_id)}") as websocket:
         message = websocket.receive_json()
 
     assert message == {"request_id": request_id, "status": "pending"}
@@ -115,7 +115,7 @@ def test_websocket_sends_the_settled_message_after_the_approved_verdict():
         {"request_id": request_id, "status": "settled", "ts": "2026-01-01T00:00:01Z"}
     )
 
-    with harness.client.websocket_connect(f"/ws/payments/{request_id}") as websocket:
+    with harness.client.websocket_connect(f"/ws/payments/{request_id}?ticket={conftest.status_ticket(harness, 'payment', request_id)}") as websocket:
         first = websocket.receive_json()
         second = websocket.receive_json()
 
@@ -132,7 +132,7 @@ def test_websocket_sends_only_the_declined_verdict_never_waits_on_settlement():
         {"request_id": request_id, "status": "declined", "reason": "insufficient_funds", "ts": "2026-01-01T00:00:00Z"}
     )
 
-    with harness.client.websocket_connect(f"/ws/payments/{request_id}") as websocket:
+    with harness.client.websocket_connect(f"/ws/payments/{request_id}?ticket={conftest.status_ticket(harness, 'payment', request_id)}") as websocket:
         message = websocket.receive_json()
         websocket.close()
 
@@ -149,7 +149,7 @@ def test_websocket_closes_after_approved_alone_when_settlement_never_arrives():
         {"request_id": request_id, "status": "approved", "ts": "2026-01-01T00:00:00Z"}
     )
 
-    with harness.client.websocket_connect(f"/ws/payments/{request_id}") as websocket:
+    with harness.client.websocket_connect(f"/ws/payments/{request_id}?ticket={conftest.status_ticket(harness, 'payment', request_id)}") as websocket:
         message = websocket.receive_json()
 
     assert message["status"] == "approved"

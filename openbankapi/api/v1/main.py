@@ -14,6 +14,7 @@ from openbankapi.api.v1.routers import (
     card_router,
     purchase_status_router,
     withdrawal_router,
+    ws_ticket_router,
 )
 
 api_router = APIRouter()
@@ -29,4 +30,5 @@ api_router.include_router(purchase_status_router.router)
 api_router.include_router(card_payment_status_router.router)
 api_router.include_router(deposit_router.router)
 api_router.include_router(withdrawal_router.router)
+api_router.include_router(ws_ticket_router.router)
 api_router.include_router(batch_router.router)

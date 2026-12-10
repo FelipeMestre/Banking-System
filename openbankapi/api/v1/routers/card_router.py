@@ -28,6 +28,7 @@ from openbankapi.config.dependencies import (
     OutboxRepositoryDep,
     PublisherDep,
     ReadAdminDep,
+    RequestAccessDep,
     SettingsDep,
     WriteAdminDep,
 )
@@ -119,7 +120,8 @@ async def request_purchase(
     publisher: PublisherDep,
     settings: SettingsDep,
     foreign_exchange_cache_service: ForeignExchangeCacheServiceDep,
-    _claims: WriteAdminDep,
+    claims: WriteAdminDep,
+    access: RequestAccessDep,
 ):
     """Admin only: this is the purchase simulator (a merchant stands in for it
     in a real bank). Structural checks only — never checks available credit here.
@@ -172,5 +174,7 @@ async def request_purchase(
         "applied_rate": applied_rate,
         "ts": _now(),
     }
+    # Owner first: if Redis is down nothing is published, so a retry cannot duplicate it.
+    await access.record_owner("purchase", request_id, claims.get("sub", ""))
     publisher.publish(topic=settings.card_events_topic, key=str(card_account.id), value=wire)
     return PurchaseAcceptedDTO(request_id=request_id, status="pending")
