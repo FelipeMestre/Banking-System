@@ -1,4 +1,4 @@
-import { gatewayOrigin, toWebSocketUrl } from "@/lib/api/client";
+import { openStatusSocket } from "@/lib/api/status-socket";
 import { parseTransferStatus } from "./parse-transfer-status";
 import type { TransferStatus } from "../types";
 
@@ -15,32 +15,25 @@ interface StatusWatcher {
  * when nothing arrived first. Returns a cleanup function.
  */
 export function watchTransferStatus(requestId: string, watcher: StatusWatcher): () => void {
-  const url = toWebSocketUrl(gatewayOrigin(), `/ws/transfer/${encodeURIComponent(requestId)}`);
   let delivered = false;
   let disposed = false;
 
-  const socket = new WebSocket(url);
-
-  socket.onmessage = (event) => {
-    const parsed = safeParse(event.data);
-    const status = parsed === undefined ? null : parseTransferStatus(parsed);
-    if (status === null) return;
-    delivered = true;
-    if (!disposed) watcher.onStatus(status);
-  };
-
-  socket.onclose = () => {
-    if (!delivered && !disposed) watcher.onUnavailable();
-  };
-
-  // An error is always followed by a close, so let onclose do the reporting.
-  socket.onerror = () => {};
+  const close = openStatusSocket("transfer", requestId, {
+    onMessage: (data) => {
+      const parsed = safeParse(data);
+      const status = parsed === undefined ? null : parseTransferStatus(parsed);
+      if (status === null) return;
+      delivered = true;
+      if (!disposed) watcher.onStatus(status);
+    },
+    onClose: () => {
+      if (!delivered && !disposed) watcher.onUnavailable();
+    },
+  });
 
   return () => {
     disposed = true;
-    if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) {
-      socket.close();
-    }
+    close();
   };
 }
 

@@ -1,4 +1,4 @@
-import { gatewayOrigin, toWebSocketUrl } from "@/lib/api/client";
+import { openStatusSocket } from "@/lib/api/status-socket";
 import { parsePaymentStatus } from "./parse-payment-status";
 import type { CardPaymentStatus } from "../types";
 
@@ -22,33 +22,26 @@ interface StatusWatcher {
  * connection. Returns a cleanup function.
  */
 export function watchPaymentStatus(requestId: string, watcher: StatusWatcher): () => void {
-  const url = toWebSocketUrl(gatewayOrigin(), `/ws/payments/${encodeURIComponent(requestId)}`);
   let lastStatus: CardPaymentStatus["status"] | null = null;
   let disposed = false;
 
-  const socket = new WebSocket(url);
-
-  socket.onmessage = (event) => {
-    const parsed = safeParse(event.data);
-    const status = parsed === undefined ? null : parsePaymentStatus(parsed);
-    if (status === null) return;
-    lastStatus = status.status;
-    if (!disposed) watcher.onStatus(status);
-  };
-
-  socket.onclose = () => {
-    const isTerminal = lastStatus === "settled" || lastStatus === "declined";
-    if (!isTerminal && !disposed) watcher.onUnavailable();
-  };
-
-  // An error is always followed by a close, so let onclose do the reporting.
-  socket.onerror = () => {};
+  const close = openStatusSocket("payment", requestId, {
+    onMessage: (data) => {
+      const parsed = safeParse(data);
+      const status = parsed === undefined ? null : parsePaymentStatus(parsed);
+      if (status === null) return;
+      lastStatus = status.status;
+      if (!disposed) watcher.onStatus(status);
+    },
+    onClose: () => {
+      const isTerminal = lastStatus === "settled" || lastStatus === "declined";
+      if (!isTerminal && !disposed) watcher.onUnavailable();
+    },
+  });
 
   return () => {
     disposed = true;
-    if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) {
-      socket.close();
-    }
+    close();
   };
 }
 
