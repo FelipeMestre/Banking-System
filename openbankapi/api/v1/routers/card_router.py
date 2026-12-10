@@ -25,9 +25,11 @@ from openbankapi.config.dependencies import (
     CardRepositoryDep,
     CustomerRepositoryDep,
     ForeignExchangeCacheServiceDep,
+    OutboxRepositoryDep,
     PublisherDep,
     SettingsDep,
 )
+from openbankapi.domain.events import LifecycleEventType, card_event
 from openbankapi.domain.exceptions import (
     CardAccountNotFoundError,
     CardNotFoundError,
@@ -75,6 +77,7 @@ async def update_status(
     body: CardStatusUpdateDTO,
     repository: CardRepositoryDep,
     admin_actions: AdminActionRepositoryDep,
+    outbox: OutboxRepositoryDep,
     admin_id: AdminIdentityDep,
 ):
     current = await repository.get_by_number(card_number)
@@ -96,6 +99,7 @@ async def update_status(
             "to_status": target.value,
         },
     )
+    await outbox.append(card_event(LifecycleEventType.CARD_STATUS_CHANGED, updated))
     return updated
 
 

@@ -36,7 +36,7 @@ services:
       kafka:
         condition: service_healthy
     restart: "no"
-    command: bash -c "/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic account-events --partitions 6 --replication-factor 1 --config cleanup.policy=delete --config retention.ms=-1 && /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic transfer-status --partitions 3 --replication-factor 1 --config cleanup.policy=delete --config retention.ms=-1 && /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic account-balances --partitions 6 --replication-factor 1 --config cleanup.policy=compact && /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic card-events --partitions 6 --replication-factor 1 --config cleanup.policy=delete --config retention.ms=-1 && /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic purchase-status --partitions 3 --replication-factor 1 --config cleanup.policy=delete --config retention.ms=-1 && /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic card-payment-status --partitions 3 --replication-factor 1 --config cleanup.policy=delete --config retention.ms=-1 && /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic deposit-status --partitions 3 --replication-factor 1 --config cleanup.policy=delete --config retention.ms=-1 && /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic withdrawal-status --partitions 3 --replication-factor 1 --config cleanup.policy=delete --config retention.ms=-1 && /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic card-balances --partitions 6 --replication-factor 1 --config cleanup.policy=compact && /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --list"
+    command: bash -c "/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic account-events --partitions 6 --replication-factor 1 --config cleanup.policy=delete --config retention.ms=-1 && /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic transfer-status --partitions 3 --replication-factor 1 --config cleanup.policy=delete --config retention.ms=-1 && /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic account-balances --partitions 6 --replication-factor 1 --config cleanup.policy=compact && /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic card-events --partitions 6 --replication-factor 1 --config cleanup.policy=delete --config retention.ms=-1 && /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic purchase-status --partitions 3 --replication-factor 1 --config cleanup.policy=delete --config retention.ms=-1 && /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic card-payment-status --partitions 3 --replication-factor 1 --config cleanup.policy=delete --config retention.ms=-1 && /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic deposit-status --partitions 3 --replication-factor 1 --config cleanup.policy=delete --config retention.ms=-1 && /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic withdrawal-status --partitions 3 --replication-factor 1 --config cleanup.policy=delete --config retention.ms=-1 && /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic card-balances --partitions 6 --replication-factor 1 --config cleanup.policy=compact && /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic customer-lifecycle --partitions 6 --replication-factor 1 --config cleanup.policy=delete --config retention.ms=-1 && /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic account-lifecycle --partitions 6 --replication-factor 1 --config cleanup.policy=delete --config retention.ms=-1 && /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic card-account-lifecycle --partitions 6 --replication-factor 1 --config cleanup.policy=delete --config retention.ms=-1 && /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --list"
 
   # Single shared cluster for both PyFlink jobs (account-service and
   # card-service). They used to run as two fully separate jobmanager +
@@ -190,8 +190,10 @@ services:
       POSTGRES_USER: openbank
       POSTGRES_PASSWORD: openbank
       POSTGRES_DB: openbank
-    # wal_level=logical so a future CDC feed (spec §2) can attach without a
-    # restart. It costs a little WAL volume and nothing else here.
+    # wal_level=logical is what lets Debezium (kafka-connect) stream the
+    # outbox table from the WAL. It costs a little WAL volume. Note that the
+    # replication slot keeps WAL until Debezium reads it: a long-stopped
+    # kafka-connect makes this volume grow.
     command: ["postgres", "-c", "wal_level=logical"]
     volumes:
       - postgres-data:/var/lib/postgresql/data
@@ -396,6 +398,71 @@ services:
       FEES_ACCOUNT: "0000000000000001"
       FEE_FLAT_CENTS: "25"
     command: ["bash", "-c", "sleep 10 && python -m openbankapi.seed.run --auth0-sub $${AUTH0_SEED_SUB:-auth0|6a90f3247c7a4be23a0edc80}"]
+
+  # Change data capture for the transactional outbox: Debezium reads the
+  # Postgres WAL (wal_level=logical, see the postgres service) and publishes
+  # each `outbox_events` row to `<aggregate_type>-lifecycle`, keyed by
+  # `aggregate_id`. Its own offsets live in the connect-* topics, so a restart
+  # resumes from the last WAL position: at-least-once, deduplicated by
+  # consumers on the payload's `event_id`.
+  kafka-connect:
+    image: quay.io/debezium/connect:3.7
+    container_name: kafka-connect
+    ports:
+      - "8083:8083"
+    depends_on:
+      kafka:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    environment:
+      BOOTSTRAP_SERVERS: kafka:19092
+      GROUP_ID: openbank-connect
+      CONFIG_STORAGE_TOPIC: connect-configs
+      OFFSET_STORAGE_TOPIC: connect-offsets
+      STATUS_STORAGE_TOPIC: connect-status
+      # Single broker (see the kafka service): the internal topics cannot
+      # have more replicas than brokers.
+      CONFIG_STORAGE_REPLICATION_FACTOR: 1
+      OFFSET_STORAGE_REPLICATION_FACTOR: 1
+      STATUS_STORAGE_REPLICATION_FACTOR: 1
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8083/connectors >/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # One-shot: registers (or updates) the outbox connector. PUT .../config is
+  # idempotent, so re-running `docker compose up` is safe. Waits for the
+  # migration because the connector's publication covers outbox_events.
+  kafka-connect-init:
+    image: quay.io/debezium/connect:3.7
+    container_name: kafka-connect-init
+    restart: "no"
+    depends_on:
+      kafka-connect:
+        condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
+    volumes:
+      - ./debezium/outbox-connector.json:/outbox-connector.json:ro
+    entrypoint:
+      - curl
+      - -fsS
+      # print only the status code: the response echoes the config, password included
+      - -o
+      - /dev/null
+      - -w
+      - "openbank-outbox connector registered: HTTP %{http_code}\n"
+      - -X
+      - PUT
+      - -H
+      - "Content-Type: application/json"
+      - --data
+      - "@/outbox-connector.json"
+      - http://kafka-connect:8083/connectors/openbank-outbox/config
 
   kafka-ui:
     image: tchiotludo/akhq:0.25.1

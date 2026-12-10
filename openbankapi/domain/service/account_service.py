@@ -13,8 +13,9 @@ from typing import Any, Dict, Optional
 from uuid import UUID
 
 from ...config import Settings
-from ...infra.database.interfaces import IAccountRepository, ICustomerRepository
+from ...infra.database.interfaces import IAccountRepository, ICustomerRepository, IOutboxRepository
 from ...infra.kafka.interfaces.event_publisher import IEventPublisher
+from ..events import LifecycleEventType, account_event, customer_event
 from ..exceptions import CustomerAlreadyHasAccountError
 from ..model import Account, Customer
 
@@ -30,11 +31,13 @@ class AccountService:
         repository: IAccountRepository,
         publisher: IEventPublisher,
         customer_repository: Optional[ICustomerRepository] = None,
+        outbox: Optional[IOutboxRepository] = None,
     ):
         self._settings = settings
         self._repository = repository
         self._publisher = publisher
         self._customer_repository = customer_repository
+        self._outbox = outbox
 
     async def open_first_account(self, customer: Customer) -> Account:
         """Self-service creation for a customer with zero existing accounts.
@@ -92,6 +95,9 @@ class AccountService:
                 gender=gender,
                 auth0_sub=sub,
             )
+            await self._outbox_or_fail().append(
+                customer_event(LifecycleEventType.CUSTOMER_CREATED, customer)
+            )
         return await self.open_first_account(customer)
 
     async def open_account(self, *, currency: str, customer_id: UUID) -> Account:
@@ -101,8 +107,19 @@ class AccountService:
         both sides with no synchronisation needed: Postgres defaults `balance` to
         0, and Flink lazily initialises an account's keyed state to 0 the first
         time it sees any event for that key. They agree at t=0 for free.
+
+        `account_opened` goes to the outbox in this same transaction, so the
+        row and its event commit together or not at all.
         """
-        return await self._repository.create(currency=currency, customer_id=customer_id)
+        account = await self._repository.create(currency=currency, customer_id=customer_id)
+        await self._outbox_or_fail().append(account_event(LifecycleEventType.ACCOUNT_OPENED, account))
+        return account
+
+    def _outbox_or_fail(self) -> IOutboxRepository:
+        # Fail fast: opening an account without its event would silently
+        # break every downstream consumer.
+        assert self._outbox is not None, "AccountService needs an outbox to write master data"
+        return self._outbox
 
     def credit_opening_balance(
         self, account_number: str, amount: int, *, request_id: Optional[str] = None

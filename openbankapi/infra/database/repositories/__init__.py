@@ -14,6 +14,7 @@ from .postgres_installment_repository import PostgresInstallmentRepository, Post
 from .postgres_statement_repository import PostgresStatementRepository
 from .postgres_deposit_repository import PostgresDepositRepository, PostgresDepositWriter
 from .postgres_withdrawal_repository import PostgresWithdrawalRepository, PostgresWithdrawalWriter
+from .postgres_outbox_repository import PostgresOutboxRepository
 
 __all__ = [
     "PostgresCustomerRepository",
@@ -38,4 +39,5 @@ __all__ = [
     "PostgresDepositWriter",
     "PostgresWithdrawalRepository",
     "PostgresWithdrawalWriter",
+    "PostgresOutboxRepository",
 ]

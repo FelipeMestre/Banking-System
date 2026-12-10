@@ -366,3 +366,26 @@ class CardAccountAdminActionORM(Base):
     reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
     details: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[dt.datetime] = _created()
+
+
+class OutboxEventORM(Base):
+    """Transactional outbox: one row per master-data change, inserted in the
+    same transaction as that change and published to Kafka by Debezium
+    (`debezium/outbox-connector.json`). Append-only: the Debezium
+    outbox router drops DELETEs and rejects UPDATEs on this table.
+    """
+
+    __tablename__ = "outbox_events"
+    __table_args__ = (
+        CheckConstraint(
+            "aggregate_type IN ('customer','account','card-account')",
+            name="outbox_events_aggregate_type_check",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(PgUUID(as_uuid=True), primary_key=True)
+    aggregate_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    aggregate_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    payload: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[dt.datetime] = _created()

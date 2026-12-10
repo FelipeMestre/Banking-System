@@ -36,10 +36,12 @@ from openbankapi.config.dependencies import (
     CardMovementRepositoryDep,
     CardRepositoryDep,
     ForeignExchangeCacheServiceDep,
+    OutboxRepositoryDep,
     PublisherDep,
     SettingsDep,
     WriteAdminDep,
 )
+from openbankapi.domain.events import LifecycleEventType, card_account_event, card_event
 from openbankapi.domain.exceptions import (
     AccountAccessForbiddenError,
     AccountNotFoundError,
@@ -68,6 +70,7 @@ async def issue(
     body: CardAccountCreateDTO,
     service: CardAccountServiceDep,
     admin_actions: AdminActionRepositoryDep,
+    outbox: OutboxRepositoryDep,
     admin_id: AdminIdentityDep,
 ):
     """Creates the card account and its first card atomically; the response
@@ -89,6 +92,11 @@ async def issue(
             "credit_limit": str(body.credit_limit),
         },
     )
+    await outbox.append(
+        card_account_event(
+            LifecycleEventType.CARD_ACCOUNT_ISSUED, card_account, card_id=str(card.id), card_last4=card.card_number[-4:]
+        )
+    )
     return _issued_view(card_account, card)
 
 
@@ -98,6 +106,7 @@ async def update(
     body: CardAccountUpdateDTO,
     repository: CardAccountRepositoryDep,
     admin_actions: AdminActionRepositoryDep,
+    outbox: OutboxRepositoryDep,
     admin_id: AdminIdentityDep,
 ):
     """Updates `credit_limit` only (spec: `PUT /card-accounts/{id}`)."""
@@ -114,6 +123,7 @@ async def update(
             reason=body.reason,
             details={"from_limit": str(current.credit_limit), "to_limit": str(body.credit_limit)},
         )
+        await outbox.append(card_account_event(LifecycleEventType.CARD_ACCOUNT_LIMIT_CHANGED, updated))
     return updated
 
 
@@ -124,6 +134,7 @@ async def update_status(
     repository: CardAccountRepositoryDep,
     movements: CardMovementRepositoryDep,
     admin_actions: AdminActionRepositoryDep,
+    outbox: OutboxRepositoryDep,
     admin_id: AdminIdentityDep,
 ):
     current = await repository.get_by_id(card_account_id)
@@ -148,6 +159,7 @@ async def update_status(
         reason=body.reason,
         details={"from_status": current.status.value, "to_status": target.value},
     )
+    await outbox.append(card_account_event(LifecycleEventType.CARD_ACCOUNT_STATUS_CHANGED, updated))
     return updated
 
 
@@ -157,6 +169,7 @@ async def renew(
     service: CardAccountServiceDep,
     cards: CardRepositoryDep,
     admin_actions: AdminActionRepositoryDep,
+    outbox: OutboxRepositoryDep,
     admin_id: AdminIdentityDep,
     body: CardAccountRenewDTO = CardAccountRenewDTO(),
 ):
@@ -178,6 +191,13 @@ async def renew(
             "old_expiry": old_card.expiration_date.isoformat() if old_card else None,
             "new_expiry": new_card.expiration_date.isoformat(),
         },
+    )
+    await outbox.append(
+        card_event(
+            LifecycleEventType.CARD_RENEWED,
+            new_card,
+            replaced_card_last4=old_card.card_number[-4:] if old_card else None,
+        )
     )
     return new_card
 
