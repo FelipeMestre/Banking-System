@@ -326,9 +326,17 @@ caller who is already a customer. Admin endpoints
 (customers, `/accounts/all`, opening/closing accounts, card issuing and status,
 the purchase simulator, deposits, withdrawals, batch jobs, FX) keep requiring
 `read:admin` / `write:admin`; an admin may also read any customer's card
-accounts. Status endpoints are keyed by a server-generated uuid4 `request_id`
-that only the requester receives; their websockets carry no token, since
-browsers cannot send one.
+accounts.
+
+The status of an in-flight transfer, card payment or purchase belongs to whoever
+made it: the caller's Auth0 `sub` is recorded in Redis as the request's owner
+when it is accepted, and only the owner or a `read:admin` caller can read it
+(anyone else, and an unknown id, get 404). A browser cannot send the bearer
+token on a websocket and a long-lived token must not travel in a URL, so the
+client first trades it for a one-time ticket (`POST /ws-tickets`, valid 30
+seconds, bound to one request) and opens `/ws/...?ticket=`. A ticket opens one
+socket once; the handshake also rejects an `Origin` outside
+`CORS_ALLOW_ORIGINS`, since CORS does not apply to websockets.
 
 ### Self-service sign-up
 
