@@ -315,6 +315,20 @@ from its last WAL position, so a consumer must deduplicate on `event_id`.
 Payloads never contain a full card number, identification number, date of
 birth or gender.
 
+### Who may call what
+
+Customer-facing endpoints need a signed-in caller and are scoped to that
+caller's own data: their accounts and transactions, transfers out of an account
+they own (403 for anyone else's), their card accounts and card payments. A
+transfer's recipient is previewed through `GET /accounts/{n}/recipient`, which
+returns only the account number, currency and holder's name. Admin endpoints
+(customers, `/accounts/all`, opening/closing accounts, card issuing and status,
+the purchase simulator, deposits, withdrawals, batch jobs, FX) keep requiring
+`read:admin` / `write:admin`; an admin may also read any customer's card
+accounts. Status endpoints are keyed by a server-generated uuid4 `request_id`
+that only the requester receives; their websockets carry no token, since
+browsers cannot send one.
+
 ### Self-service sign-up
 
 A user who signs up through Auth0 opens everything in one request,
