@@ -18,8 +18,8 @@ DEST = "6543210987654321"
 
 @pytest.fixture
 def harness():
-    """A linked customer (no permissions) who owns SOURCE: transfers are only
-    accepted from the caller's own account."""
+    """A linked customer (no permissions) who owns SOURCE, and an existing DEST:
+    transfers are only accepted from the caller's own account to a real one."""
     h = build()
     with h.client:
         customer_id = uuid.UUID(_link_current_customer(h, "auth0|transfer-owner"))
@@ -27,6 +27,11 @@ def harness():
         account = asyncio.run(h.accounts.create(currency="USD", customer_id=customer_id))
         # The tests below assert on a fixed SOURCE number; give the owned account that number.
         h.accounts.rows[SOURCE] = dataclasses.replace(h.accounts.rows.pop(account.account_number), account_number=SOURCE)
+        # Transfers must land on an existing account: DEST belongs to another customer.
+        recipient_id = uuid.uuid4()
+        h.accounts.known_customers.add(recipient_id)
+        recipient = asyncio.run(h.accounts.create(currency="USD", customer_id=recipient_id))
+        h.accounts.rows[DEST] = dataclasses.replace(h.accounts.rows.pop(recipient.account_number), account_number=DEST)
         yield h
 
 
@@ -62,8 +67,12 @@ def test_the_event_is_keyed_by_source_and_matches_the_spec_schema(harness):
     assert event["type"] == "transfer_requested"
     assert event["request_id"] == body["request_id"]
     assert event["fees_account"] == "0000000000000001"
+    # Both accounts exist (a transfer to an unknown one is refused), so the event
+    # carries FX-17's additive conversion fields; same currency means no rates.
     assert set(event) == {"type", "request_id", "source_account", "destination_account",
-                          "fees_account", "amount", "fee_amount", "ts"}
+                          "fees_account", "amount", "fee_amount", "ts",
+                          "destination_amount", "applied_rate", "fee_amount_usd", "fee_applied_rate"}
+    assert event["applied_rate"] is None and event["fee_applied_rate"] is None
 
 
 def test_the_write_path_touches_no_database(harness):

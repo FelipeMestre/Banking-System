@@ -43,9 +43,10 @@ async def request_transfer(
     claims: CurrentUserDep,
     access: RequestAccessDep,
 ):
-    """Any linked customer, from an account they own (403 otherwise). The
+    """Any linked customer, from an active account they own to an existing,
+    active account (404/403/409 otherwise, nothing published). The
     caller is recorded as the request's owner before the 202."""
-    await service.authorize_debit(customer.id, body.source_account)
+    await service.authorize_transfer(customer.id, body.source_account, body.destination_account)
     # Owner first: if Redis is down nothing is published, so a retry cannot duplicate the transfer.
     request_id = str(uuid.uuid4())
     await access.record_owner("transfer", request_id, claims.get("sub", ""))

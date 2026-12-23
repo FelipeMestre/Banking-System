@@ -26,7 +26,7 @@ from ...infra.cache.services.foreign_exchange_cache_service import ForeignExchan
 from ...infra.database.interfaces.account_repository import IAccountRepository
 from ...infra.kafka.interfaces.event_publisher import IEventPublisher
 from ..events import TransferRequested
-from ..exceptions import AccountAccessForbiddenError, AccountNotFoundError
+from ..exceptions import AccountAccessForbiddenError, AccountNotFoundError, AccountNotOperableError
 from .conversion_service import convert
 
 
@@ -98,19 +98,32 @@ class TransferService:
         self._account_repository = account_repository
         self._foreign_exchange_cache_service = foreign_exchange_cache_service
 
-    async def authorize_debit(self, customer_id: uuid.UUID, source_account: str) -> None:
-        """A customer may only move money out of an account they own.
+    async def authorize_transfer(
+        self, customer_id: uuid.UUID, source_account: str, destination_account: str
+    ) -> None:
+        """Checked before anything is published, so a refused transfer never
+        reaches Flink. Kept apart from `request_transfer`, which stays a pure
+        "append the request" step.
 
-        404 for an account that does not exist, 403 for someone else's. Kept
-        apart from `request_transfer`, which stays a pure "append the request"
-        step: this is the caller's entitlement, checked before anything is
-        published.
+        - The source must exist (404), be the caller's (403) and be active (409).
+        - The destination must exist (404) and be active (409). Flink credits
+          whatever key it is told to: a transfer to a number no account owns
+          would debit the source and park the money in a ledger nobody can
+          reach. Postgres is the source of truth for which accounts exist.
         """
         source = await self._account_repository.get_by_account_number(source_account)
         if source is None:
             raise AccountNotFoundError(source_account)
         if source.customer_id != customer_id:
             raise AccountAccessForbiddenError(source_account)
+        if not source.is_operable:
+            raise AccountNotOperableError(source_account, source.status.value)
+
+        destination = await self._account_repository.get_by_account_number(destination_account)
+        if destination is None:
+            raise AccountNotFoundError(destination_account)
+        if not destination.is_operable:
+            raise AccountNotOperableError(destination_account, destination.status.value)
 
     async def request_transfer(
         self,

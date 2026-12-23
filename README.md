@@ -319,7 +319,8 @@ birth or gender.
 
 Customer-facing endpoints need a signed-in caller and are scoped to that
 caller's own data: their accounts and transactions, transfers out of an account
-they own (403 for anyone else's), their card accounts and card payments. A
+they own (403 for anyone else's) into an existing, active account (404 / 409
+otherwise, before anything is published), their card accounts and card payments. A
 transfer's recipient is previewed through `GET /accounts/{n}/recipient`, which
 returns only the account number, currency and holder's name, and only to a
 caller who is already a customer. Admin endpoints
