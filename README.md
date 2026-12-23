@@ -418,7 +418,9 @@ router drops deletes) and stay as an audit trail; a cleanup job is not
 implemented yet.
 - **The replication slot holds WAL while `kafka-connect` is down.** That is
 what makes delivery survive a Debezium outage, but a long-stopped connector
-grows the Postgres volume.
+grows the Postgres volume. While it runs, a heartbeat that writes to the WAL
+keeps the slot moving even if no master data changes; why the usual setting is
+not enough is in [docs/debezium-heartbeat.md](docs/debezium-heartbeat.md).
 - **No service consumes the lifecycle topics yet.** They are published for
 future consumers (notifications, search, analytics).
 - **Balances are Flink state, not a queryable store.** There is no
