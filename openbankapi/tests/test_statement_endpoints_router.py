@@ -409,7 +409,7 @@ def test_current_cycle_happy_path_shape(statement_harness):
     body = response.json()
     assert set(body.keys()) == {
         "period_start", "projected_period_end", "overdue_from_previous_cycle",
-        "interest_on_overdue", "new_purchases_this_cycle", "total_to_pay", "payable",
+        "interest_on_overdue", "new_purchases_this_cycle", "late_fees_this_cycle", "total_to_pay", "payable",
     }
     assert body["overdue_from_previous_cycle"] is None
     assert body["interest_on_overdue"] is None

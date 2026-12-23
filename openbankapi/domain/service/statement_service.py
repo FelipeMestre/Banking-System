@@ -15,16 +15,18 @@ in the card domain (`card_accounts.credit_limit`, `card_movements.amount`,
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import List, Optional
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from . import money as money_service
-from ..model import CardMovementType, Installment, Statement
+from ..events import LifecycleEventType, card_charge
+from ..model import CardMovement, CardMovementType, Installment, Statement
 from ...infra.database.interfaces.card_movement_repository import ICardMovementRepository
 from ...infra.database.interfaces.card_repository import ICardRepository
 from ...infra.database.interfaces.installment_repository import IInstallmentRepository
+from ...infra.database.interfaces.outbox_repository import IOutboxRepository
 from ...infra.database.interfaces.statement_repository import IStatementRepository
 from ...infra.pdf.statement_pdf_generator import render as render_statement_pdf
 
@@ -48,6 +50,7 @@ class StatementService:
         card_movement_repository: ICardMovementRepository,
         installment_repository: IInstallmentRepository,
         card_repository: ICardRepository,
+        outbox: IOutboxRepository,
         *,
         credit_card_apr: Decimal,
         late_fee_amount: Decimal,
@@ -58,6 +61,7 @@ class StatementService:
         self._card_movements = card_movement_repository
         self._installments = installment_repository
         self._cards = card_repository
+        self._outbox = outbox
         self._apr = credit_card_apr
         self._late_fee_amount = late_fee_amount
         self._minimum_payment_rate = minimum_payment_rate
@@ -98,7 +102,11 @@ class StatementService:
         if unpaid_previous_balance > 0:
             interest_total = money_service.quantize(unpaid_previous_balance * self._apr / 12)
 
-        late_fees_total = Decimal("0")
+        # A fee is charged on the due date, inside the following period: this
+        # close is the one that bills it.
+        late_fees_total = await self._card_movements.sum_by_type(
+            card_account_id, CardMovementType.LATE_FEE.value, period_start, period_end
+        )
         total_due = purchases_total + interest_total + late_fees_total + unpaid_previous_balance - credit_balance_carried
         if total_due < 0:
             total_due = Decimal("0")
@@ -114,6 +122,10 @@ class StatementService:
             total_due=total_due, credit_balance=credit_balance_carried,
             late_fees_total=late_fees_total, minimum_payment=minimum_payment,
         )
+        if interest_total > 0:
+            await self._outbox.append(
+                card_charge(LifecycleEventType.INTEREST_CHARGED, statement, interest_total)
+            )
 
         for installment in billed_installments:
             await self._installments.mark_billed(installment.id, statement.id)
@@ -144,8 +156,8 @@ class StatementService:
             )
 
             if not paid_by_due_date:
-                late_fee = min(self._late_fee_amount, statement.minimum_payment)
-                if late_fee > 0 and await self._insert_late_fee(statement, late_fee, today):
+                late_fee = money_service.quantize(min(self._late_fee_amount, statement.minimum_payment))
+                if late_fee > 0 and await self._charge_late_fee(statement, late_fee, today):
                     late_fees_applied_count += 1
 
         return DueDateCheckSummary(
@@ -153,33 +165,27 @@ class StatementService:
             late_fees_applied_count=late_fees_applied_count,
         )
 
-    async def _insert_late_fee(self, statement: Statement, amount: Decimal, occurred_on: date) -> bool:
+    async def _charge_late_fee(self, statement: Statement, amount: Decimal, occurred_on: date) -> bool:
         """Returns whether a late-fee movement was actually inserted. False
         (no exception) means `_first_card_for` found no card for this
         account — that account is still finalized as `paid_by_due_date=False`
         by the caller either way, only the fee itself is skipped. The caller
         uses this to keep `DueDateCheckSummary.late_fees_applied_count`
         accurate rather than counting an attempt that silently no-opped."""
-        # Imported here (not at module top) to avoid a hard dependency from
-        # this module on the exact `CardMovement` construction shape unless a
-        # late fee actually needs inserting.
-        from datetime import datetime, timezone
-        import uuid
-
-        from ..model import CardMovement
-
         card = await self._first_card_for(statement.card_account_id)
         if card is None:
             return False
+        event = card_charge(LifecycleEventType.LATE_FEE_CHARGED, statement, amount)
         await self._card_movements.insert(
             CardMovement(
-                id=uuid.uuid4(), card_id=card, request_id=uuid.uuid4(),
+                id=uuid4(), card_id=card, request_id=event.event_id,
                 movement_type=CardMovementType.LATE_FEE, amount=amount, currency="USD",
                 created_at=datetime.combine(occurred_on, datetime.min.time(), tzinfo=timezone.utc),
                 occurred_at=datetime.combine(occurred_on, datetime.min.time(), tzinfo=timezone.utc),
                 description=f"Late fee for statement due {statement.due_date.isoformat()}",
             )
         )
+        await self._outbox.append(event)
         return True
 
     async def _first_card_for(self, card_account_id: UUID) -> Optional[UUID]:

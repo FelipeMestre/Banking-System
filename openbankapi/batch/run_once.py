@@ -34,6 +34,7 @@ from ..infra.database.repositories.postgres_card_account_repository import Postg
 from ..infra.database.repositories.postgres_card_movement_repository import PostgresCardMovementRepository
 from ..infra.database.repositories.postgres_card_repository import PostgresCardRepository
 from ..infra.database.repositories.postgres_installment_repository import PostgresInstallmentRepository
+from ..infra.database.repositories.postgres_outbox_repository import PostgresOutboxRepository
 from ..infra.database.repositories.postgres_statement_repository import PostgresStatementRepository
 
 
@@ -93,7 +94,7 @@ def _build_service(session: AsyncSession, settings: Settings) -> tuple[Statement
     card_accounts = PostgresCardAccountRepository(session)
     cards = PostgresCardRepository(session)
     service = StatementService(
-        statements, card_movements, installments, cards,
+        statements, card_movements, installments, cards, PostgresOutboxRepository(session),
         credit_card_apr=settings.credit_card_apr,
         late_fee_amount=settings.late_fee_amount,
         minimum_payment_rate=settings.minimum_payment_rate,
