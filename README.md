@@ -306,7 +306,7 @@ publishes each one to `<aggregate_type>-lifecycle`:
 | --- | --- | --- |
 | `customer-lifecycle` | `customer_id` | `customer_created`, `customer_updated`, `customer_deactivated` |
 | `account-lifecycle` | `account_number` | `account_opened`, `account_updated`, `account_closed` |
-| `card-account-lifecycle` | `card_account_id` | `card_account_issued`, `card_account_limit_changed`, `card_account_status_changed`, `card_renewed`, `card_status_changed` |
+| `card-account-lifecycle` | `card_account_id` | `card_account_issued`, `card_account_limit_changed`, `card_account_status_changed`, `card_renewed`, `card_status_changed`, `late_fee_charged`, `interest_charged` |
 
 The value is the aggregate's state after the change plus `event_id`, `type`
 and `occurred_at`. The Kafka headers carry `id` (the `event_id`) and
@@ -314,6 +314,15 @@ and `occurred_at`. The Kafka headers carry `id` (the `event_id`) and
 from its last WAL position, so a consumer must deduplicate on `event_id`.
 Payloads never contain a full card number, identification number, date of
 birth or gender.
+
+Late fees and interest use the same path in the other direction: the billing
+batch decides them in Postgres, and card-service (Flink) consumes
+`late_fee_charged` and `interest_charged` from `card-account-lifecycle` to raise
+`used_credit`, so the next purchase is authorized against the credit that is
+really left. `amount_usd` is integer cents. The `event_id` is derived from the
+charge type, the card account and the statement's `period_end`: if two batch
+runs overlap, the second hits the `outbox_events` primary key and rolls back
+instead of charging twice, and Flink ignores a redelivered event.
 
 ### Who may call what
 
@@ -421,8 +430,16 @@ what makes delivery survive a Debezium outage, but a long-stopped connector
 grows the Postgres volume. While it runs, a heartbeat that writes to the WAL
 keeps the slot moving even if no master data changes; why the usual setting is
 not enough is in [docs/debezium-heartbeat.md](docs/debezium-heartbeat.md).
-- **No service consumes the lifecycle topics yet.** They are published for
-future consumers (notifications, search, analytics).
+- **Only the card charges have a consumer.** card-service reads
+`late_fee_charged` and `interest_charged`; the other lifecycle events are
+published for future consumers (notifications, search, analytics).
+- **Charges made before card-service read the lifecycle topic are not in
+`used_credit`.** They have no outbox event, so those cards keep more available
+credit than they should, by the amount of the old charges. Reseeding a demo
+database fixes it; a database with real history needs a one-off backfill.
+- **A running card-service job does not pick up new code.** The submitter skips
+a job that is already `RUNNING`: cancel it first, then run the submitter, which
+resumes from the latest checkpoint.
 - **Balances are Flink state, not a queryable store.** There is no
 `GET /accounts/{id}/balance`; the spec does not define one. Inspect state
 through the emitted events in AKHQ.
