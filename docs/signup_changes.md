@@ -103,6 +103,10 @@ birth or a gender: Kafka retains and replicates data beyond this database.
   until Debezium reads it. Verified: a write made while `kafka-connect` was
   stopped was published exactly once after it restarted. The cost: a
   long-stopped connector grows the Postgres volume.
+- **A quiet outbox does not hold the WAL.** The workers write far more than the
+  outbox does, and Debezium only confirms what it receives, so a heartbeat writes
+  a message to the WAL every 10 seconds to keep the slot moving. Why the usual
+  setting is not enough: [debezium-heartbeat.md](debezium-heartbeat.md).
 - `wal_level=logical` was already set on the Postgres service for this.
 
 ---
