@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import uuid
 from datetime import date
+from decimal import Decimal
 
 from fastapi import HTTPException
 
@@ -108,11 +109,16 @@ def test_a_transfer_from_an_unknown_account_is_404_and_publishes_nothing():
     assert h.publisher.published == []
 
 
-def test_a_customer_without_permissions_reads_a_transfer_status():
+def test_a_customer_without_permissions_reads_their_own_transfer_status():
     h = build()
     with h.client:
-        _customer_with_account(h)
-        response = h.client.get("/transfer/r-unknown/status")
+        own = _customer_with_account(h)
+        other = _stranger_account(h)
+        request_id = h.client.post(
+            "/transfer",
+            json={"source_account": own.account_number, "destination_account": other.account_number, "amount": 500},
+        ).json()["request_id"]
+        response = h.client.get(f"/transfer/{request_id}/status")
 
     assert response.status_code == 200
     assert response.json()["status"] == "pending"
@@ -191,7 +197,7 @@ def _card_harness():
 
 def _card_account_for(h, account):
     card_account = asyncio.run(
-        h.card_accounts.create(customer_id=account.customer_id, paying_account_id=account.id, credit_limit=1000)
+        h.card_accounts.create(customer_id=account.customer_id, paying_account_id=account.id, credit_limit=Decimal("1000.00"))
     )
     card = asyncio.run(h.cards.create(card_account_id=card_account.id, expiration_date=date(2031, 12, 31)))
     return card_account, card

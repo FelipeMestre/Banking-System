@@ -47,6 +47,7 @@ app = create_app(
     card_payment_settlement_registry=composition.card_payment_settlement_registry,
     deposit_status_registry=composition.deposit_status_registry,
     withdrawal_status_registry=composition.withdrawal_status_registry,
+    request_access=composition.request_access,
     auth0=auth0,
     on_stop=_stop,
     on_stop_async=_stop_async,

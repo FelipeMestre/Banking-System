@@ -9,7 +9,7 @@ import pytest
 
 from openbankapi.domain.service import compute_fee
 
-from .conftest import build, resolve_sync
+from .conftest import build, own_request, resolve_sync, status_ticket
 from .test_first_account_creation import _link_current_customer
 
 SOURCE = "1234567890123456"
@@ -96,12 +96,14 @@ def test_non_positive_amounts_are_rejected(harness, amount):
 
 
 def test_status_is_pending_until_the_ledger_answers(harness):
-    response = harness.client.get("/transfer/unknown/status")
+    own_request(harness, "transfer", "r-pending", "auth0|transfer-owner")
+    response = harness.client.get("/transfer/r-pending/status")
     assert response.status_code == 200
-    assert response.json() == {"request_id": "unknown", "status": "pending"}
+    assert response.json() == {"request_id": "r-pending", "status": "pending"}
 
 
 def test_status_reflects_a_resolved_transfer(harness):
+    own_request(harness, "transfer", "r1", "auth0|transfer-owner")
     resolve_sync(harness.registry, {"request_id": "r1", "status": "approved", "account_id": SOURCE})
     assert harness.client.get("/transfer/r1/status").json()["status"] == "approved"
 
@@ -110,14 +112,14 @@ def test_websocket_pushes_a_resolved_verdict(harness):
     resolve_sync(
         harness.registry, {"request_id": "r1", "status": "declined", "reason": "insufficient_funds"}
     )
-    with harness.client.websocket_connect("/ws/transfer/r1") as ws:
+    with harness.client.websocket_connect(f"/ws/transfer/r1?ticket={status_ticket(harness, 'transfer', 'r1')}") as ws:
         message = ws.receive_json()
     assert message["status"] == "declined"
     assert message["reason"] == "insufficient_funds"
 
 
 def test_websocket_times_out_to_pending_rather_than_hanging(harness):
-    with harness.client.websocket_connect("/ws/transfer/never") as ws:
+    with harness.client.websocket_connect(f"/ws/transfer/never?ticket={status_ticket(harness, 'transfer', 'never')}") as ws:
         assert ws.receive_json()["status"] == "pending"
 
 

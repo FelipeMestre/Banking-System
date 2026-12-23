@@ -118,6 +118,7 @@ class TransferService:
         destination_account: str,
         amount: int,
         description: Optional[str] = None,
+        request_id: Optional[str] = None,
     ) -> TransferRequested:
         """Append the request and return. Never waits on the ledger.
 
@@ -128,7 +129,7 @@ class TransferService:
         additive conversion fields at all.
         """
         event = TransferRequested(
-            request_id=str(uuid.uuid4()),
+            request_id=request_id or str(uuid.uuid4()),
             source_account=source_account,
             destination_account=destination_account,
             fees_account=self._settings.fees_account,

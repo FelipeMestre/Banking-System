@@ -15,7 +15,8 @@ from contextlib import suppress
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from openbankapi.api.v1.dtos.purchase_dto import PurchaseStatusDTO
-from openbankapi.config.dependencies import CurrentUserDep, PurchaseStatusRegistryDep, SettingsDep
+from openbankapi.api.v1.services.status_access import admit_status_socket, ensure_may_follow
+from openbankapi.config.dependencies import CurrentUserDep, PurchaseStatusRegistryDep, RequestAccessDep, SettingsDep
 
 LOG = logging.getLogger("openbankapi.purchase")
 router = APIRouter(tags=["purchase"])
@@ -26,9 +27,11 @@ router = APIRouter(tags=["purchase"])
     response_model=PurchaseStatusDTO,
     response_model_exclude_none=True,
 )
-async def purchase_status(request_id: str, registry: PurchaseStatusRegistryDep, _claims: CurrentUserDep):
-    """Any signed-in caller; `request_id` is a server-generated uuid4 only the
-    requester receives (the WS below cannot carry a token)."""
+async def purchase_status(
+    request_id: str, registry: PurchaseStatusRegistryDep, claims: CurrentUserDep, access: RequestAccessDep
+):
+    """The purchase's owner (the admin who simulated it) or a read:admin caller."""
+    await ensure_may_follow(access, "purchase", request_id, claims)
     resolved = await registry.get(request_id)
     if resolved is None:
         return PurchaseStatusDTO(request_id=request_id, status="pending")
@@ -37,8 +40,15 @@ async def purchase_status(request_id: str, registry: PurchaseStatusRegistryDep, 
 
 @router.websocket("/ws/purchases/{request_id}")
 async def purchase_status_socket(
-    websocket: WebSocket, request_id: str, registry: PurchaseStatusRegistryDep, settings: SettingsDep
+    websocket: WebSocket,
+    request_id: str,
+    registry: PurchaseStatusRegistryDep,
+    settings: SettingsDep,
+    access: RequestAccessDep,
 ):
+    """Opened with `?ticket=` from `POST /ws-tickets`, from an allowed Origin."""
+    if not await admit_status_socket(websocket, "purchase", request_id, access, settings):
+        return
     await websocket.accept()
     try:
         resolved = await registry.wait_for(

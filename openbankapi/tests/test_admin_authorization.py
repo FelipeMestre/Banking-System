@@ -272,11 +272,12 @@ def test_transfer_post_by_an_identity_with_no_customer_is_404_not_403():
         assert resp.status_code == 404
 
 
-def test_transfer_status_get_needs_no_admin_permission():
+def test_transfer_status_of_a_request_the_caller_did_not_make_is_404():
+    """Status reads are owner-only now (see test_status_access.py)."""
     h = _harness_with_claims({"permissions": []})
     with h.client:
         resp = h.client.get("/transfer/any-id/status")
-        assert resp.status_code == 200
+        assert resp.status_code == 404
 
 
 def test_fx_rates_get_needs_read_admin():
