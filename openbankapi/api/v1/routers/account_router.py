@@ -29,10 +29,12 @@ from openbankapi.config.dependencies import (
     CurrentCustomerDep,
     CurrentUserDep,
     CustomerRepositoryDep,
+    OutboxRepositoryDep,
     SettingsDep,
     TransactionServiceDep,
     require_permissions,
 )
+from openbankapi.domain.events import LifecycleEventType, account_event
 from openbankapi.domain.exceptions import AccountAccessForbiddenError, AccountNotFoundError
 from openbankapi.infra.cache.interfaces import cache_key
 
@@ -195,6 +197,7 @@ async def update(
     account_number: str,
     body: AccountUpdateDTO,
     repository: AccountRepositoryDep,
+    outbox: OutboxRepositoryDep,
     cache: CacheDep,
     _claims: WriteAdminDep,
 ):
@@ -203,16 +206,22 @@ async def update(
     )
     if updated is None:
         raise AccountNotFoundError(account_number)
+    await outbox.append(account_event(LifecycleEventType.ACCOUNT_UPDATED, updated))
     await cache.delete(cache_key(ENTITY, account_number))
     return updated
 
 
 @router.delete("/{account_number}", response_model=AccountResponseDTO)
 async def soft_delete(
-    account_number: str, repository: AccountRepositoryDep, cache: CacheDep, _claims: WriteAdminDep
+    account_number: str,
+    repository: AccountRepositoryDep,
+    outbox: OutboxRepositoryDep,
+    cache: CacheDep,
+    _claims: WriteAdminDep,
 ):
     updated = await repository.close(account_number)
     if updated is None:
         raise AccountNotFoundError(account_number)
+    await outbox.append(account_event(LifecycleEventType.ACCOUNT_CLOSED, updated))
     await cache.delete(cache_key(ENTITY, account_number))
     return updated

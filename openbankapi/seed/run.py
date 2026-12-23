@@ -22,6 +22,12 @@ from uuid import UUID
 from sqlalchemy import delete, select, text
 
 from openbankapi.config import Settings
+from openbankapi.domain.events import (
+    LifecycleEventType,
+    account_event,
+    card_account_event,
+    customer_event,
+)
 from openbankapi.domain.service import AccountService
 from openbankapi.domain.service.card_account_service import CardAccountService
 from openbankapi.infra.database.config.session import create_engine, create_sessionmaker
@@ -30,6 +36,7 @@ from openbankapi.infra.database.repositories import (
     PostgresCardAccountRepository,
     PostgresCardRepository,
     PostgresCustomerRepository,
+    PostgresOutboxRepository,
 )
 from openbankapi.infra.database.schemas.models import (
     AccountORM,
@@ -126,6 +133,9 @@ async def _ensure_customer(sessionmaker, sub: str):
             gender="M",
             auth0_sub=sub,
         )
+        await PostgresOutboxRepository(session).append(
+            customer_event(LifecycleEventType.CUSTOMER_CREATED, customer)
+        )
         print(f"[customer] created {customer.id} ident={ident}")
         return customer
 
@@ -146,6 +156,9 @@ async def _ensure_accounts(sessionmaker, customer_id: UUID):
         created: list[Account] = []
         for _ in range(needed):
             acct = await repo.create(currency="USD", customer_id=customer_id)
+            await PostgresOutboxRepository(session).append(
+                account_event(LifecycleEventType.ACCOUNT_OPENED, acct)
+            )
             created.append(acct)
             print(f"[accounts] created {acct.account_number} ({acct.id})")
         await session.commit()
@@ -237,6 +250,13 @@ async def _ensure_card_accounts(sessionmaker, customer_id: UUID, paying_account_
             customer_id=customer_id, paying_account_id=paying_account_id, credit_limit=Decimal("10000.00")
         )
         print(f"[card_accounts] created CardB {ca2.id} limit=10000 card={card2.card_number}")
+        outbox = PostgresOutboxRepository(session)
+        for ca, card in ((ca1, card1), (ca2, card2)):
+            await outbox.append(
+                card_account_event(
+                    LifecycleEventType.CARD_ACCOUNT_ISSUED, ca, card_id=str(card.id), card_last4=card.card_number[-4:]
+                )
+            )
         await session.commit()
         return [(ca1, card1), (ca2, card2)]
 

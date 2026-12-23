@@ -67,7 +67,7 @@ flowchart TB
     KAFKA -.monitoring, read-only.-> UI
     API -- "cache-aside" --> REDIS
     API -- "CRUD (metadata only)" --> PG
-    PG -.CDC, future.-> KAFKA
+    PG -- "CDC (Debezium, outbox_events)" --> KAFKA
 ```
 
 | Componente | Tecnología | Lenguaje |
@@ -345,7 +345,7 @@ openbankapi/
 │   │   └── location.py           # Location entity/value object
 │   ├── events/
 │   │   ├── transfer_requested.py
-│   │   ├── account_created.py
+│   │   ├── lifecycle_event.py    # master-data events written to the outbox
 │   │   └── balance_updated.py
 │   ├── service/
 │   │   └── transfer_service.py   # use-case logic: validate transfer, compute

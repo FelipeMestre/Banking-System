@@ -19,6 +19,7 @@ from openbankapi.config.dependencies import (
     get_card_repository,
     get_customer_repository,
     get_installment_repository,
+    get_outbox_repository,
     get_statement_repository,
     get_transaction_repository,
 )
@@ -51,6 +52,7 @@ from .fakes import (
     FakeCardMovementRepository,
     FakeCardRepository,
     FakeInstallmentRepository,
+    FakeOutboxRepository,
     FakePublisher,
     FakeCache,
     FakeStatementRepository,
@@ -100,6 +102,7 @@ def build(
     applied_rates=None,
     statements=None,
     admin_actions=None,
+    outbox=None,
 ) -> Harness:
     # lazy imports to avoid circular deps during app wiring
     from openbankapi.infra.cache.services.foreign_exchange_cache_service import (
@@ -130,6 +133,7 @@ def build(
     applied_rates = applied_rates or FakeAppliedRateRepository()
     statements = statements or FakeStatementRepository()
     admin_actions = admin_actions or FakeCardAccountAdminActionRepository()
+    outbox = outbox if outbox is not None else FakeOutboxRepository()
 
     app = create_app(
         settings=settings,
@@ -162,12 +166,15 @@ def build(
     app.dependency_overrides[get_applied_rate_repository] = lambda: applied_rates
     app.dependency_overrides[get_statement_repository] = lambda: statements
     app.dependency_overrides[get_admin_action_repository] = lambda: admin_actions
+    app.dependency_overrides[get_outbox_repository] = lambda: outbox
     client = TestClient(app)
     # also attach for router tests that use app.state directly
     app.state.fx_repo = fx_repo  # type: ignore[attr-defined]
-    return Harness(client, publisher, cache, registry,
+    harness = Harness(client, publisher, cache, registry,
                    (customers, accounts, transactions), settings, fx_cache_service, fx_repo,
                    card_accounts, cards, card_movements, installments, applied_rates, statements, admin_actions)
+    harness.outbox = outbox
+    return harness
 
 
 @pytest.fixture

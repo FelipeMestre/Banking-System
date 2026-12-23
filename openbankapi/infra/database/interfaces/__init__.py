@@ -11,6 +11,7 @@ from .installment_repository import IInstallmentRepository
 from .statement_repository import IStatementRepository
 from .deposit_repository import IDepositRepository
 from .withdrawal_repository import IWithdrawalRepository
+from .outbox_repository import IOutboxRepository
 
 __all__ = [
     "ICustomerRepository",
@@ -27,6 +28,7 @@ __all__ = [
     "IStatementRepository",
     "IDepositRepository",
     "IWithdrawalRepository",
+    "IOutboxRepository",
     "Page",
     "DEFAULT_LIMIT",
     "MAX_LIMIT",

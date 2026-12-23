@@ -24,9 +24,11 @@ from openbankapi.config.dependencies import (
     CurrentUserDep,
     CustomerRepositoryDep,
     CustomerServiceDep,
+    OutboxRepositoryDep,
     SettingsDep,
     require_permissions,
 )
+from openbankapi.domain.events import LifecycleEventType, customer_event
 from openbankapi.domain.exceptions import CustomerNotFoundError
 from openbankapi.infra.cache.interfaces import cache_key
 
@@ -44,12 +46,16 @@ def _dto(entity) -> dict:
 
 
 @router.post("", status_code=201, response_model=CustomerResponseDTO)
-async def create(body: CustomerCreateDTO, repository: CustomerRepositoryDep, _claims: WriteAdminDep):
-    return await repository.create(
+async def create(
+    body: CustomerCreateDTO, repository: CustomerRepositoryDep, outbox: OutboxRepositoryDep, _claims: WriteAdminDep
+):
+    created = await repository.create(
         identification_number=body.identification_number,
         first_name=body.first_name, last_name=body.last_name,
         date_of_birth=body.date_of_birth, gender=body.gender,
     )
+    await outbox.append(customer_event(LifecycleEventType.CUSTOMER_CREATED, created))
+    return created
 
 
 @router.get("", response_model=PageResponse[CustomerResponseDTO])
@@ -109,6 +115,7 @@ async def update(
     customer_id: UUID,
     body: CustomerUpdateDTO,
     repository: CustomerRepositoryDep,
+    outbox: OutboxRepositoryDep,
     cache: CacheDep,
     _claims: WriteAdminDep,
 ):
@@ -121,14 +128,22 @@ async def update(
     )
     if updated is None:
         raise CustomerNotFoundError(customer_id)
+    await outbox.append(customer_event(LifecycleEventType.CUSTOMER_UPDATED, updated))
     await cache.delete(cache_key(ENTITY, customer_id))
     return updated
 
 
 @router.delete("/{customer_id}", response_model=CustomerResponseDTO)
-async def soft_delete(customer_id: UUID, service: CustomerServiceDep, cache: CacheDep, _claims: WriteAdminDep):
+async def soft_delete(
+    customer_id: UUID,
+    service: CustomerServiceDep,
+    outbox: OutboxRepositoryDep,
+    cache: CacheDep,
+    _claims: WriteAdminDep,
+):
     updated = await service.deactivate(customer_id)
     if updated is None:
         raise CustomerNotFoundError(customer_id)
+    await outbox.append(customer_event(LifecycleEventType.CUSTOMER_DEACTIVATED, updated))
     await cache.delete(cache_key(ENTITY, customer_id))
     return updated

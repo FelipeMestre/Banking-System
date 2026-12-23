@@ -51,6 +51,19 @@ class FakePublisher:
         self.published.append((topic, key, value))
 
 
+class FakeOutboxRepository:
+    """Records appended lifecycle events, in order, like the outbox table would."""
+
+    def __init__(self):
+        self.events: list = []
+
+    async def append(self, event) -> None:
+        self.events.append(event)
+
+    def types(self) -> list[str]:
+        return [e.event_type.value for e in self.events]
+
+
 class FakeCache:
     """Counts hits and misses so cache-aside can actually be asserted."""
 
