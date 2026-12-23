@@ -14,7 +14,7 @@ interface FieldErrors {
   dateOfBirth: string | null;
 }
 
-interface Props {
+export interface CustomerFormProps {
   identificationNumber: string;
   firstName: string;
   lastName: string;
@@ -44,7 +44,7 @@ export function CustomerForm({
   onGenderChange,
   onFieldBlur,
   errors,
-}: Props) {
+}: CustomerFormProps) {
   return (
     <div className="flex flex-col gap-ds-3">
       <div className="field">

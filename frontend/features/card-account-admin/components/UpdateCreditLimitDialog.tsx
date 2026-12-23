@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { CardAccount } from "@/features/credit-cards/types";
 import { updateCreditLimit } from "../api/update-credit-limit";
+import { isValidCreditLimit } from "../schemas/credit-limit";
 import { ReasonField } from "./ReasonField";
 
 /** `PUT /card-accounts/{id}` — updates `credit_limit` only. */
@@ -24,8 +25,7 @@ export function UpdateCreditLimitDialog({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const creditLimitValue = Number(creditLimit);
-  const isValid = creditLimit.trim().length > 0 && Number.isFinite(creditLimitValue) && creditLimitValue > 0;
+  const isValid = isValidCreditLimit(creditLimit);
 
   function handleAccept() {
     if (!isValid || pending) return;
