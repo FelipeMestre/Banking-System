@@ -1,6 +1,7 @@
 """Card Service — PyFlink DataStream job (design §2).
 
-Consumes `card-events`, keyed by `card_account_id` (the credit pool a
+Consumes `card-events` and the billing batch's charges from
+`card-account-lifecycle`, both keyed by `card_account_id` (the credit pool a
 `purchase_requested` event draws against — design §6: the running total is
 per credit line, not per physical card), applies the authorization rules
 from `domain.py` against Flink keyed state, and writes back to `card-events`
@@ -57,17 +58,19 @@ from pyflink.datastream.state import (
 from pyflink.datastream.state_backend import EmbeddedRocksDBStateBackend
 from pyflink.java_gateway import get_gateway
 
-from domain import CARD_PAYMENT_RECEIVED, CardState, PURCHASE_REQUESTED, decide
+from domain import CARD_CHARGES, CARD_PAYMENT_RECEIVED, CardState, PURCHASE_REQUESTED, decide
 
-# Credit Cards Phase 3: the only two event types this job ever decides on.
+# The only event types this job ever acts on.
 # An explicit allow-list (not an open pass-through) — any other type is still
 # dropped, matching the pre-Phase-3 defensive style (design decision).
-_ADMITTED_EVENT_TYPES = frozenset({PURCHASE_REQUESTED, CARD_PAYMENT_RECEIVED})
+_ADMITTED_EVENT_TYPES = frozenset({PURCHASE_REQUESTED, CARD_PAYMENT_RECEIVED, *CARD_CHARGES})
 
 LOG = logging.getLogger("card-service")
 
 BOOTSTRAP_SERVERS = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:19092")
 CARD_EVENTS_TOPIC = os.getenv("CARD_EVENTS_TOPIC", "card-events")
+# Published by Debezium from the outbox; carries the billing batch's charges.
+CARD_ACCOUNT_LIFECYCLE_TOPIC = os.getenv("CARD_ACCOUNT_LIFECYCLE_TOPIC", "card-account-lifecycle")
 PURCHASE_STATUS_TOPIC = os.getenv("PURCHASE_STATUS_TOPIC", "purchase-status")
 # Credit Cards Phase 3: a THIRD status feed, separate from `purchase-status` —
 # `request_id` is only unique within its own domain's topic, and a purchase
@@ -153,7 +156,7 @@ class CardProcessor(KeyedProcessFunction):
         # Reaching here means _routing_key already parsed this record.
         event = json.loads(value)
         if event.get("type") not in _ADMITTED_EVENT_TYPES:
-            # This job only decides on purchase requests and payments;
+            # This job only acts on purchase requests, payments and charges;
             # approved/declined/applied legs it emits itself pass through
             # this topic too (fan-out) but must never be reconsidered here.
             return
@@ -246,7 +249,10 @@ def build_job():
     source = (
         KafkaSource.builder()
         .set_bootstrap_servers(BOOTSTRAP_SERVERS)
-        .set_topics(CARD_EVENTS_TOPIC)
+        # One source for both topics, not a second source: operators here have
+        # no explicit uid, so changing the topology would orphan the state in
+        # existing checkpoints.
+        .set_topics(CARD_EVENTS_TOPIC, CARD_ACCOUNT_LIFECYCLE_TOPIC)
         .set_group_id(CONSUMER_GROUP)
         .set_starting_offsets(KafkaOffsetsInitializer.earliest())
         .set_value_only_deserializer(SimpleStringSchema())

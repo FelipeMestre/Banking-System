@@ -172,6 +172,7 @@ services:
       CHECKPOINT_DIR: file:///tmp/flink-checkpoints/card
       KAFKA_BOOTSTRAP_SERVERS: kafka:19092
       CARD_EVENTS_TOPIC: card-events
+      CARD_ACCOUNT_LIFECYCLE_TOPIC: card-account-lifecycle
       PURCHASE_STATUS_TOPIC: purchase-status
       CARD_PAYMENT_STATUS_TOPIC: card-payment-status
       CARD_BALANCES_TOPIC: card-balances
