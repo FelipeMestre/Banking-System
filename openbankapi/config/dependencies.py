@@ -41,6 +41,7 @@ from ..domain.service.account_service import AccountService
 from ..domain.service.card_account_service import CardAccountService
 from ..domain.service.current_cycle_projection_service import CurrentCycleProjectionService
 from ..domain.service.customer_service import CustomerService
+from ..domain.service.onboarding_service import OnboardingService
 from ..domain.service.statement_service import StatementService
 from ..domain.service.transaction_service import TransactionService
 from ..domain.service.transfer_service import TransferService
@@ -412,6 +413,18 @@ def get_card_account_service(
 
 
 CardAccountServiceDep = Annotated[CardAccountService, Depends(get_card_account_service)]
+
+
+def get_onboarding_service(
+    settings: SettingsDep,
+    account_service: AccountServiceDep,
+    card_account_service: CardAccountServiceDep,
+    outbox: OutboxRepositoryDep,
+) -> OnboardingService:
+    return OnboardingService(account_service, card_account_service, outbox, settings.standard_credit_limit)
+
+
+OnboardingServiceDep = Annotated[OnboardingService, Depends(get_onboarding_service)]
 
 
 def get_statement_service(

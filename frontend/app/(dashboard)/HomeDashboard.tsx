@@ -59,6 +59,9 @@ export function HomeDashboard() {
         if (cancelled) return;
         if (error instanceof ApiError && error.status === 404) {
           setState({ kind: "no-customer-linked" });
+          // A never-linked identity has just signed up through Auth0: offer the
+          // sign-up straight away. It still needs their KYC and their Accept.
+          setShowCreateAccountDialog(true);
           return;
         }
         setState({

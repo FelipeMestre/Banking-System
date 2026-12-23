@@ -2,7 +2,7 @@ import { ApiError, authorizedFetch, describeFailure, gatewayOrigin } from "@/lib
 import type { Account, AccountCurrency } from "../types";
 
 /** Admin `POST /accounts` (write:admin): opens an account for any customer.
- * The self-service counterpart is `createAccount` (`POST /accounts/me`). */
+ * The self-service counterpart is `signUp` (`POST /onboarding/me`). */
 export async function createAccountForCustomer({
   customerId,
   currency,

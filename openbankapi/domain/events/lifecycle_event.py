@@ -117,6 +117,15 @@ def card_account_event(
     )
 
 
+def card_account_issued(card_account: CardAccount, card: Card) -> LifecycleEvent:
+    return card_account_event(
+        LifecycleEventType.CARD_ACCOUNT_ISSUED,
+        card_account,
+        card_id=str(card.id),
+        card_last4=card.card_number[-4:],
+    )
+
+
 def card_event(event_type: LifecycleEventType, card: Card, **extra: Any) -> LifecycleEvent:
     # A card belongs to its card account's stream: same key as `card-events`.
     return LifecycleEvent(

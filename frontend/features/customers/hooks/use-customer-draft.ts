@@ -1,7 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { validateDateOfBirth, validateIdentificationNumber, validatePersonName } from "../schemas/customer-fields";
+import {
+  validateDateOfBirth,
+  validateIdentificationNumber,
+  validateMinimumAge,
+  validatePersonName,
+} from "../schemas/customer-fields";
 import type { CustomerFormProps } from "../components/CustomerForm";
 
 export interface CustomerDraft {
@@ -35,7 +40,11 @@ const UNTOUCHED: Record<Field, boolean> = {
  * `formProps` spreads straight into `CustomerForm`; errors only show once a
  * field has been touched, so an empty form doesn't open already complaining.
  */
-export function useCustomerDraft(initialDraft: CustomerDraft = EMPTY_CUSTOMER_DRAFT) {
+export function useCustomerDraft(
+  initialDraft: CustomerDraft = EMPTY_CUSTOMER_DRAFT,
+  /** Set for flows with an age requirement, e.g. self-service sign-up (18). */
+  { minimumAge }: { minimumAge?: number } = {},
+) {
   const [draft, setDraft] = useState<CustomerDraft>(initialDraft);
   const [touched, setTouched] = useState<Record<Field, boolean>>(UNTOUCHED);
 
@@ -43,7 +52,9 @@ export function useCustomerDraft(initialDraft: CustomerDraft = EMPTY_CUSTOMER_DR
     identificationNumber: validateIdentificationNumber(draft.identificationNumber),
     firstName: validatePersonName(draft.firstName, "First name"),
     lastName: validatePersonName(draft.lastName, "Last name"),
-    dateOfBirth: validateDateOfBirth(draft.dateOfBirth),
+    dateOfBirth:
+      validateDateOfBirth(draft.dateOfBirth) ??
+      (minimumAge === undefined ? null : validateMinimumAge(draft.dateOfBirth, minimumAge)),
   };
   const isValid = Object.values(errors).every((error) => error === null);
 

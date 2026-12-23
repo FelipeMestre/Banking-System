@@ -315,6 +315,20 @@ from its last WAL position, so a consumer must deduplicate on `event_id`.
 Payloads never contain a full card number, identification number, date of
 birth or gender.
 
+### Self-service sign-up
+
+A user who signs up through Auth0 opens everything in one request,
+`POST /onboarding/me`: their customer (when the identity is new, from the KYC
+fields), one account in each of USD, EUR and GBP, and a credit card paid from
+the USD account. It is one transaction, so the sign-up either fully happens or
+leaves nothing behind, and the outbox publishes `customer_created`, three
+`account_opened` and `card_account_issued` together. A customer who already has
+an account gets `409` and nothing is written.
+
+The card's limit is the server's standard one (`STANDARD_CREDIT_LIMIT`, default
+`1000.00`). The client cannot choose it and the sign-up form does not show it.
+A real bank would score the applicant at this point.
+
 ### Built from load testing, not speculative design
 
 The worker split and the Flink consolidation above weren't designed

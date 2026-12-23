@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime, timezone
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional, Sequence
 from uuid import UUID
 
 from ...config import Settings
@@ -47,10 +47,19 @@ class AccountService:
         succeed). The lock is acquired first so the guard check below can
         never race with another request for the same customer.
         """
+        return (await self.open_first_accounts(customer, ("USD",)))[0]
+
+    async def open_first_accounts(self, customer: Customer, currencies: Sequence[str]) -> List[Account]:
+        """Open a customer's first accounts, one per currency, in order.
+
+        Lock-then-check-then-insert, all inside the request's single shared
+        transaction: two concurrent requests for the same customer cannot
+        both pass the zero-accounts guard.
+        """
         await self._repository.lock_customer_for_account_creation(customer.id)
         if await self._repository.has_any_account_for_customer(customer.id):
             raise CustomerAlreadyHasAccountError(customer.id)
-        return await self.open_account(currency="USD", customer_id=customer.id)
+        return [await self.open_account(currency=currency, customer_id=customer.id) for currency in currencies]
 
     async def open_first_account_for_identity(
         self,
@@ -77,12 +86,39 @@ class AccountService:
         by `errors.py`) remains the final line of defense if the lock is ever
         bypassed or a genuine race lands between the re-check and the insert.
         """
+        customer = await self.ensure_customer_for_identity(
+            sub,
+            identification_number=identification_number,
+            first_name=first_name,
+            last_name=last_name,
+            date_of_birth=date_of_birth,
+            gender=gender,
+        )
+        return await self.open_first_account(customer)
+
+    async def ensure_customer_for_identity(
+        self,
+        sub: str,
+        *,
+        identification_number: str,
+        first_name: str,
+        last_name: str,
+        date_of_birth: date,
+        gender: Optional[str] = None,
+    ) -> Customer:
+        """The Customer linked to `sub`, created (with `customer_created` in
+        the outbox) if this identity has never been seen.
+
+        The identity-keyed advisory lock is taken before the re-check, so two
+        concurrent requests for the same new `sub` cannot both create one;
+        `UNIQUE(auth0_sub)` remains the last line of defense.
+        """
         assert self._customer_repository is not None, (
-            "AccountService needs a customer_repository for open_first_account_for_identity"
+            "AccountService needs a customer_repository to resolve an identity"
         )
         customer = await self._customer_repository.get_by_auth0_sub(sub)
         if customer is not None:
-            return await self.open_first_account(customer)
+            return customer
 
         await self._repository.lock_identity_for_account_creation(sub)
         customer = await self._customer_repository.get_by_auth0_sub(sub)
@@ -98,7 +134,7 @@ class AccountService:
             await self._outbox_or_fail().append(
                 customer_event(LifecycleEventType.CUSTOMER_CREATED, customer)
             )
-        return await self.open_first_account(customer)
+        return customer
 
     async def open_account(self, *, currency: str, customer_id: UUID) -> Account:
         """Create the account row.
