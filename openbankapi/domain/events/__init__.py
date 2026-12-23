@@ -24,6 +24,7 @@ __all__ = [
     "account_event",
     "card_account_event",
     "card_account_issued",
+    "card_charge",
     "card_event",
     "customer_event",
 ]

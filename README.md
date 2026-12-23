@@ -437,6 +437,10 @@ published for future consumers (notifications, search, analytics).
 `used_credit`.** They have no outbox event, so those cards keep more available
 credit than they should, by the amount of the old charges. Reseeding a demo
 database fixes it; a database with real history needs a one-off backfill.
+- **Losing the connector's stored offsets replays old charges.** Debezium would
+take a new snapshot of the whole outbox, and card-service only remembers
+processed ids for 7 days (`PROCESSED_IDS_TTL_DAYS`), so older charges would be
+added again. Do not delete the Kafka Connect offsets topic.
 - **A running card-service job does not pick up new code.** The submitter skips
 a job that is already `RUNNING`: cancel it first, then run the submitter, which
 resumes from the latest checkpoint.

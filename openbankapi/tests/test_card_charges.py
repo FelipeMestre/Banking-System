@@ -118,7 +118,7 @@ def test_overlapping_runs_build_the_same_event_id():
 
     async def scenario():
         billing = _Billing()
-        card = await _unpaid_cycle(billing)
+        await _unpaid_cycle(billing)
         await billing.service.run_due_date_check(DUE_DATE)
         # A second run that read the statement before the first one committed.
         (statement,) = billing.statements.rows.values()

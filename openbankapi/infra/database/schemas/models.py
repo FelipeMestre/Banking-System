@@ -252,6 +252,10 @@ class StatementORM(Base):
         CheckConstraint(
             "status IN ('open','closed','paid','overdue')", name="statements_status_check"
         ),
+        # Two overlapping batch runs must not close the same period twice.
+        UniqueConstraint(
+            "card_account_id", "period_end", name="statements_card_account_id_period_end_key"
+        ),
     )
 
     id: Mapped[uuid.UUID] = _pk()
