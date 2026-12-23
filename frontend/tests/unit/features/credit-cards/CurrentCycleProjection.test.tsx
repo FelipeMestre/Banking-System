@@ -10,6 +10,7 @@ function makeProjection(overrides: Partial<CurrentCycleProjectionData>): Current
     overdue_from_previous_cycle: null,
     interest_on_overdue: null,
     new_purchases_this_cycle: "60.00",
+    late_fees_this_cycle: "0.00",
     total_to_pay: "60.00",
     payable: true,
     ...overrides,
@@ -25,6 +26,20 @@ describe("CurrentCycleProjection", () => {
     expect(screen.queryByText("Interest on overdue")).not.toBeInTheDocument();
   });
 
+  it("shows the late fees that are part of the total, only when there are any", () => {
+    const { rerender } = render(<CurrentCycleProjection projection={makeProjection({})} onPay={vi.fn()} />);
+    expect(screen.queryByText("Late fees")).not.toBeInTheDocument();
+
+    rerender(
+      <CurrentCycleProjection
+        projection={makeProjection({ late_fees_this_cycle: "35.00", total_to_pay: "95.00" })}
+        onPay={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Late fees")).toBeInTheDocument();
+    expect(screen.getByText("$35.00")).toBeInTheDocument();
+  });
+
   it("renders the overdue and interest lines when present, never as a zero placeholder", () => {
     render(
       <CurrentCycleProjection
@@ -32,6 +47,7 @@ describe("CurrentCycleProjection", () => {
           overdue_from_previous_cycle: "600.00",
           interest_on_overdue: "12.00",
           new_purchases_this_cycle: "0.00",
+          late_fees_this_cycle: "0.00",
           total_to_pay: "612.00",
         })}
         onPay={vi.fn()}

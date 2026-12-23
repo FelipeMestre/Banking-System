@@ -73,6 +73,15 @@ export function CurrentCycleProjection({ projection, onPay }: Props) {
         <div className={hasOverdue ? "border-l-2 border-divider pl-ds-4" : ""}>
           <Field label="New purchases this cycle" value={formatDecimalCurrency(projection.new_purchases_this_cycle)} />
         </div>
+        {Number(projection.late_fees_this_cycle) > 0 ? (
+          <div className="border-l-2 border-divider pl-ds-4">
+            <Field
+              label="Late fees"
+              value={formatDecimalCurrency(projection.late_fees_this_cycle)}
+              valueClassName="text-accent-700"
+            />
+          </div>
+        ) : null}
         <div className="border-l-2 border-divider pl-ds-4">
           <Field label="Total to pay" value={formatDecimalCurrency(projection.total_to_pay)} />
         </div>

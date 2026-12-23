@@ -145,6 +145,7 @@ export interface CurrentCycleProjection {
   overdue_from_previous_cycle: string | null;
   interest_on_overdue: string | null;
   new_purchases_this_cycle: string;
+  late_fees_this_cycle: string;
   total_to_pay: string;
   payable: boolean;
 }

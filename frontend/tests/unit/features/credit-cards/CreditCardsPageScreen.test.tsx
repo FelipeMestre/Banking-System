@@ -41,6 +41,7 @@ describe("CreditCardsPageScreen", () => {
       overdue_from_previous_cycle: null,
       interest_on_overdue: null,
       new_purchases_this_cycle: "0.00",
+      late_fees_this_cycle: "0.00",
       total_to_pay: "0.00",
       payable: true,
     });
@@ -75,6 +76,7 @@ describe("CreditCardsPageScreen", () => {
       overdue_from_previous_cycle: "48.21",
       interest_on_overdue: "0.96",
       new_purchases_this_cycle: "12.00",
+      late_fees_this_cycle: "0.00",
       total_to_pay: "61.17",
       payable: true,
     });
@@ -275,6 +277,7 @@ describe("CreditCardsPageScreen", () => {
         overdue_from_previous_cycle: null,
         interest_on_overdue: null,
         new_purchases_this_cycle: "0.00",
+        late_fees_this_cycle: "0.00",
         total_to_pay: "0.00",
         payable: true,
       });
