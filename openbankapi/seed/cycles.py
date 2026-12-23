@@ -17,6 +17,7 @@ from openbankapi.infra.database.repositories import (
     PostgresCardMovementRepository,
     PostgresCardRepository,
     PostgresInstallmentRepository,
+    PostgresOutboxRepository,
     PostgresStatementRepository,
 )
 from openbankapi.infra.kafka.repositories import KafkaEventPublisherRepository
@@ -150,6 +151,7 @@ def _build_statement_service(session, settings: Settings) -> StatementService:
         PostgresCardMovementRepository(session),
         PostgresInstallmentRepository(session),
         PostgresCardRepository(session),
+        PostgresOutboxRepository(session),
         credit_card_apr=settings.credit_card_apr,
         late_fee_amount=settings.late_fee_amount,
         minimum_payment_rate=settings.minimum_payment_rate,

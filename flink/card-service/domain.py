@@ -19,6 +19,8 @@ from typing import Any, Dict, FrozenSet, Optional, Tuple
 
 PURCHASE_REQUESTED = "purchase_requested"
 CARD_PAYMENT_RECEIVED = "card_payment_received"
+# Decided by the billing batch, not here: they arrive on `card-account-lifecycle`.
+CARD_CHARGES = ("late_fee_charged", "interest_charged")
 
 STATUS_APPROVED = "approved"
 STATUS_DECLINED = "declined"
@@ -81,6 +83,8 @@ def decide(card_state: CardState, event: Dict[str, Any], now: datetime) -> Decis
         return _on_purchase_requested(card_state, event, now)
     if event_type == CARD_PAYMENT_RECEIVED:
         return _on_card_payment_received(card_state, event, now)
+    if event_type in CARD_CHARGES:
+        return _on_card_charge(card_state, event, now)
 
     return Decision.noop()
 
@@ -138,6 +142,23 @@ def _on_card_payment_received(card_state: CardState, event: Dict[str, Any], now:
         dedup_keys=(request_id,),
         card_events=(_payment_applied(event, now),),
         payment_status_events=(_status(event, STATUS_APPROVED, now),),
+        card_balance_events=(_card_balance(event["card_account_id"], new_used_credit, now),),
+    )
+
+
+def _on_card_charge(card_state: CardState, event: Dict[str, Any], now: datetime) -> Decision:
+    """The bank already charged it, so there is nothing to approve: it raises
+    `used_credit` even past the limit. Outbox events carry `event_id`, not
+    `request_id`, and no status: no client is waiting on one."""
+    event_id = event["event_id"]
+
+    if card_state.is_processed(event_id):
+        return Decision.noop()
+
+    new_used_credit = card_state.used_credit + event["amount_usd"]
+    return Decision(
+        new_used_credit=new_used_credit,
+        dedup_keys=(event_id,),
         card_balance_events=(_card_balance(event["card_account_id"], new_used_credit, now),),
     )
 

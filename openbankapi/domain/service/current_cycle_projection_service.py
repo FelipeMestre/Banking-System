@@ -23,7 +23,7 @@ from uuid import UUID
 
 from . import cycle_dates
 from . import money as money_service
-from ..model import StatementStatus
+from ..model import CardMovementType, StatementStatus
 from ...infra.database.interfaces.card_account_repository import ICardAccountRepository
 from ...infra.database.interfaces.card_movement_repository import ICardMovementRepository
 from ...infra.database.interfaces.installment_repository import IInstallmentRepository
@@ -40,6 +40,7 @@ class CurrentCycleProjection:
     overdue_from_previous_cycle: Optional[Decimal]
     interest_on_overdue: Optional[Decimal]
     new_purchases_this_cycle: Decimal
+    late_fees_this_cycle: Decimal
     total_to_pay: Decimal
     is_payable: bool = True
 
@@ -92,7 +93,11 @@ class CurrentCycleProjectionService:
         for installment in await self._installments.get_next_due_per_plan(card_account_id):
             purchases += installment.amount
 
-        total = purchases + (overdue or _ZERO) + (interest or _ZERO)
+        late_fees = await self._card_movements.sum_by_type(
+            card_account_id, CardMovementType.LATE_FEE.value, period_start, today
+        )
+
+        total = purchases + late_fees + (overdue or _ZERO) + (interest or _ZERO)
 
         return CurrentCycleProjection(
             card_account_id=card_account_id,
@@ -101,5 +106,6 @@ class CurrentCycleProjectionService:
             overdue_from_previous_cycle=overdue,
             interest_on_overdue=interest,
             new_purchases_this_cycle=purchases,
+            late_fees_this_cycle=late_fees,
             total_to_pay=total,
         )

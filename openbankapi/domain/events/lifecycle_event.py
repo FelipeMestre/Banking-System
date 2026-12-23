@@ -1,4 +1,5 @@
-"""Master-data lifecycle events, published through the transactional outbox.
+"""Lifecycle events (master data and card charges), published through the
+transactional outbox.
 
 A write to a customer, account, card account or card inserts one of these into
 `outbox_events` in the SAME transaction as the row it describes; Debezium then
@@ -17,11 +18,12 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from decimal import Decimal
 from enum import Enum
 from typing import Any, Dict
 from uuid import UUID
 
-from ..model import Account, Card, CardAccount, Customer
+from ..model import Account, Card, CardAccount, Customer, Statement
 
 
 class AggregateType(str, Enum):
@@ -44,6 +46,8 @@ class LifecycleEventType(str, Enum):
     CARD_ACCOUNT_STATUS_CHANGED = "card_account_status_changed"
     CARD_RENEWED = "card_renewed"
     CARD_STATUS_CHANGED = "card_status_changed"
+    LATE_FEE_CHARGED = "late_fee_charged"
+    INTEREST_CHARGED = "interest_charged"
 
 
 def _utc_now() -> datetime:
@@ -139,5 +143,27 @@ def card_event(event_type: LifecycleEventType, card: Card, **extra: Any) -> Life
             "expiration_date": card.expiration_date.isoformat(),
             "status": card.status.value,
             **extra,
+        },
+    )
+
+
+def card_charge(event_type: LifecycleEventType, statement: Statement, amount: Decimal) -> LifecycleEvent:
+    """A late fee or interest charge: the card ledger adds it to `used_credit`.
+
+    The id is derived, not random: a statement gets each charge at most once,
+    so if two batch runs overlap the second hits the outbox primary key and
+    rolls back instead of charging the customer twice.
+    """
+    card_account_id = str(statement.card_account_id)
+    period_end = statement.period_end.isoformat()
+    return LifecycleEvent(
+        aggregate_type=AggregateType.CARD_ACCOUNT,
+        aggregate_id=card_account_id,
+        event_type=event_type,
+        event_id=uuid.uuid5(uuid.NAMESPACE_OID, f"{event_type.value}:{card_account_id}:{period_end}"),
+        data={
+            "card_account_id": card_account_id,
+            "period_end": period_end,
+            "amount_usd": int(amount * 100),  # integer cents, like every `card-events` amount
         },
     )

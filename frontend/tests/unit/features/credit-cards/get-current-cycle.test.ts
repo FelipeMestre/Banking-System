@@ -8,6 +8,7 @@ const PROJECTION_BODY = {
   overdue_from_previous_cycle: null,
   interest_on_overdue: null,
   new_purchases_this_cycle: "60.00",
+  late_fees_this_cycle: "0.00",
   total_to_pay: "60.00",
   payable: true,
 };

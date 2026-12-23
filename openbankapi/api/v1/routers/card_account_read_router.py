@@ -51,7 +51,9 @@ from openbankapi.infra.pdf.statement_pdf_generator import render as render_state
 
 router = APIRouter(prefix="/card-accounts", tags=["card-accounts"])
 
-_INCREASES_USAGE = frozenset({CardMovementType.PURCHASE, CardMovementType.FEE, CardMovementType.INTEREST})
+_INCREASES_USAGE = frozenset(
+    {CardMovementType.PURCHASE, CardMovementType.FEE, CardMovementType.INTEREST, CardMovementType.LATE_FEE}
+)
 _REDUCES_USAGE = frozenset({CardMovementType.PAYMENT, CardMovementType.REFUND})
 
 
@@ -377,6 +379,7 @@ async def current_cycle(
         overdue_from_previous_cycle=projection.overdue_from_previous_cycle,
         interest_on_overdue=projection.interest_on_overdue,
         new_purchases_this_cycle=projection.new_purchases_this_cycle,
+        late_fees_this_cycle=projection.late_fees_this_cycle,
         total_to_pay=projection.total_to_pay,
         payable=projection.is_payable,
     )

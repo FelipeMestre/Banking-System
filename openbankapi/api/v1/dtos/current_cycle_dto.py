@@ -21,6 +21,7 @@ class CurrentCycleResponseDTO(BaseModel):
     overdue_from_previous_cycle: Optional[Decimal] = None
     interest_on_overdue: Optional[Decimal] = None
     new_purchases_this_cycle: Decimal
+    late_fees_this_cycle: Decimal
     total_to_pay: Decimal
     payable: bool = True
 

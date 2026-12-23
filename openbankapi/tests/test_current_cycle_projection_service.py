@@ -199,3 +199,20 @@ def test_no_previous_statement_uses_issuance_date_as_period_start():
     assert projection.period_start == account.created_at.date()
     assert projection.overdue_from_previous_cycle is None
     assert projection.interest_on_overdue is None
+
+
+def test_late_fees_charged_in_the_open_cycle_are_part_of_the_total():
+    async def scenario():
+        service, cards, card_accounts, movements, installments, statements = _service()
+        account, card = await _new_account_with_card(cards, card_accounts)
+        now = datetime.now(timezone.utc)
+        await movements.insert(CardMovement(
+            id=uuid.uuid4(), card_id=card.id, request_id=uuid.uuid4(),
+            movement_type=CardMovementType.LATE_FEE, amount=Decimal("35.00"),
+            currency="USD", created_at=now, occurred_at=now,
+        ))
+        return await service.project(account.id, now.date())
+
+    projection = asyncio.run(scenario())
+    assert projection.late_fees_this_cycle == Decimal("35.00")
+    assert projection.total_to_pay == Decimal("35.00")

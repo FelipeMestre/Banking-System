@@ -19,6 +19,7 @@ from openbankapi.tests.fakes import (
     FakeCardMovementRepository,
     FakeCardRepository,
     FakeInstallmentRepository,
+    FakeOutboxRepository,
     FakeStatementRepository,
 )
 
@@ -55,7 +56,7 @@ def _wiring():
     movements = FakeCardMovementRepository(cards=cards, installments=installments)
     statements = FakeStatementRepository()
     service = StatementService(
-        statements, movements, installments, cards,
+        statements, movements, installments, cards, FakeOutboxRepository(),
         credit_card_apr=APR, late_fee_amount=LATE_FEE_AMOUNT,
         minimum_payment_rate=MIN_PAYMENT_RATE, due_date_offset_days=DUE_OFFSET,
     )

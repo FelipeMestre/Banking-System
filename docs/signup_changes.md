@@ -257,9 +257,10 @@ source of truth for which accounts exist; a Flink-side compensation fed by
 
 ## 5. Known limits and follow-ups
 
-- **No consumer of the lifecycle topics yet.** They are published for future
-  consumers (notifications, search, analytics), which must deduplicate on
-  `event_id`.
+- **Only card charges are consumed so far.** card-service (Flink) reads
+  `late_fee_charged` and `interest_charged` from `card-account-lifecycle`. The
+  other events are published for future consumers (notifications, search,
+  analytics), which must deduplicate on `event_id`.
 - **The outbox table is never pruned**; rows stay as an audit trail.
 - **A long-stopped `kafka-connect` grows the WAL** kept by its slot.
 - **Single Kafka broker** (replication factor 1): `acks=all` means one copy.
