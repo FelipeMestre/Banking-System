@@ -15,7 +15,7 @@ from contextlib import suppress
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from openbankapi.api.v1.dtos.purchase_dto import PurchaseStatusDTO
-from openbankapi.config.dependencies import PurchaseStatusRegistryDep, SettingsDep
+from openbankapi.config.dependencies import CurrentUserDep, PurchaseStatusRegistryDep, SettingsDep
 
 LOG = logging.getLogger("openbankapi.purchase")
 router = APIRouter(tags=["purchase"])
@@ -26,7 +26,9 @@ router = APIRouter(tags=["purchase"])
     response_model=PurchaseStatusDTO,
     response_model_exclude_none=True,
 )
-async def purchase_status(request_id: str, registry: PurchaseStatusRegistryDep):
+async def purchase_status(request_id: str, registry: PurchaseStatusRegistryDep, _claims: CurrentUserDep):
+    """Any signed-in caller; `request_id` is a server-generated uuid4 only the
+    requester receives (the WS below cannot carry a token)."""
     resolved = await registry.get(request_id)
     if resolved is None:
         return PurchaseStatusDTO(request_id=request_id, status="pending")

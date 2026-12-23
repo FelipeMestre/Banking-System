@@ -29,6 +29,7 @@ from openbankapi.api.v1.dtos.card_payment_dto import CardPaymentStatusDTO
 from openbankapi.config.dependencies import (
     CardPaymentSettlementRegistryDep,
     CardPaymentStatusRegistryDep,
+    CurrentUserDep,
     SettingsDep,
 )
 
@@ -45,7 +46,10 @@ async def card_payment_status(
     request_id: str,
     registry: CardPaymentStatusRegistryDep,
     settlement_registry: CardPaymentSettlementRegistryDep,
+    _claims: CurrentUserDep,
 ):
+    """Any signed-in caller; `request_id` is a server-generated uuid4 only the
+    requester receives (the WS below cannot carry a token)."""
     settled = await settlement_registry.get(request_id)
     if settled is not None:
         return CardPaymentStatusDTO(**settled)

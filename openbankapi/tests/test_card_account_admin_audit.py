@@ -276,7 +276,7 @@ def test_delete_card_account_is_405(cards_harness):
 
 def test_empty_sub_is_401_and_writes_no_audit_row(cards_harness):
     async def _empty_sub():
-        return {"sub": "", "permissions": ["write:admin"]}
+        return {"sub": "", "permissions": ["read:admin", "write:admin"]}
 
     cards_harness.client.app.dependency_overrides[get_current_user] = _empty_sub
 

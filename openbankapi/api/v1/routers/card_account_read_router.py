@@ -36,12 +36,14 @@ from openbankapi.config.dependencies import (
     CardRepositoryDep,
     CurrentCustomerDep,
     CurrentCycleProjectionServiceDep,
+    CustomerDataAccessDep,
     InstallmentRepositoryDep,
     StatementRepositoryDep,
 )
 from openbankapi.domain.exceptions import (
     CardAccountAccessForbiddenError,
     CardAccountNotFoundError,
+    InsufficientPermissionsError,
     StatementNotFoundError,
 )
 from openbankapi.domain.model import CardMovement, CardMovementType, Installment, Statement
@@ -70,10 +72,18 @@ def _masked_view(card_account, active_card) -> dict:
 
 
 @router.get("/{card_account_id}")
-async def get(card_account_id: UUID, repository: CardAccountRepositoryDep, cards: CardRepositoryDep):
+async def get(
+    card_account_id: UUID,
+    repository: CardAccountRepositoryDep,
+    cards: CardRepositoryDep,
+    access: CustomerDataAccessDep,
+):
+    """The card account's owner, or a read:admin caller."""
     card_account = await repository.get_by_id(card_account_id)
     if card_account is None:
         raise CardAccountNotFoundError(card_account_id)
+    if not await access.may_read(card_account.customer_id):
+        raise CardAccountAccessForbiddenError(card_account_id)
     active_card = await cards.get_active_for_account(card_account_id)
     return _masked_view(card_account, active_card)
 
@@ -83,9 +93,13 @@ async def list_by_customer(
     customer_id: UUID,
     repository: CardAccountRepositoryDep,
     cards: CardRepositoryDep,
+    access: CustomerDataAccessDep,
     page: PageParams = Depends(),
     status: Optional[str] = Query(default=None, pattern="^(active|blocked|closed)$"),
 ):
+    """The customer themself, or a read:admin caller (the admin Credit Cards tab)."""
+    if not await access.may_read(customer_id):
+        raise InsufficientPermissionsError(["read:admin"], access.permissions)
     result = await repository.list_by_customer(
         customer_id, limit=page.limit, offset=page.offset, status=status
     )

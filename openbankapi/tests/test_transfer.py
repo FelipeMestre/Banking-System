@@ -1,14 +1,33 @@
 """Payment surface. Behaviour must be identical to v1 (spec §8.1)."""
 from __future__ import annotations
 
+import asyncio
+import dataclasses
+import uuid
+
 import pytest
 
 from openbankapi.domain.service import compute_fee
 
-from .conftest import resolve_sync
+from .conftest import build, resolve_sync
+from .test_first_account_creation import _link_current_customer
 
 SOURCE = "1234567890123456"
 DEST = "6543210987654321"
+
+
+@pytest.fixture
+def harness():
+    """A linked customer (no permissions) who owns SOURCE: transfers are only
+    accepted from the caller's own account."""
+    h = build()
+    with h.client:
+        customer_id = uuid.UUID(_link_current_customer(h, "auth0|transfer-owner"))
+        h.accounts.known_customers.add(customer_id)
+        account = asyncio.run(h.accounts.create(currency="USD", customer_id=customer_id))
+        # The tests below assert on a fixed SOURCE number; give the owned account that number.
+        h.accounts.rows[SOURCE] = dataclasses.replace(h.accounts.rows.pop(account.account_number), account_number=SOURCE)
+        yield h
 
 
 def test_flat_fee_matches_the_spec_example():

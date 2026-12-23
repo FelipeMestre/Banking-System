@@ -46,7 +46,7 @@ def cards_harness():
     h = _wired_cards()
 
     async def _admin():
-        return {"sub": "auth0|test", "permissions": ["write:admin"]}
+        return {"sub": "auth0|test", "permissions": ["read:admin", "write:admin"]}
 
     h.client.app.dependency_overrides[get_current_user] = _admin
     with h.client:

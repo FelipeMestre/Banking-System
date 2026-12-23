@@ -257,22 +257,26 @@ def test_accounts_me_remains_open_without_admin():
         assert resp.status_code != 403
 
 
-def test_transfer_post_needs_write_admin():
-    h = _harness_with_claims({"permissions": ["read:admin"]})
+# Customer endpoints (accounts list, transactions, transfers) no longer need
+# admin permissions: they are guarded by ownership, see test_customer_access.py.
+
+
+def test_transfer_post_by_an_identity_with_no_customer_is_404_not_403():
+    h = _harness_with_claims({"permissions": []})
     with h.client:
         resp = h.client.post("/transfer", json={
             "source_account": "0000000000000001",
             "destination_account": "0000000000000002",
             "amount": 100
         })
-        assert resp.status_code == 403
+        assert resp.status_code == 404
 
 
-def test_transfer_status_get_needs_read_admin():
+def test_transfer_status_get_needs_no_admin_permission():
     h = _harness_with_claims({"permissions": []})
     with h.client:
         resp = h.client.get("/transfer/any-id/status")
-        assert resp.status_code == 403
+        assert resp.status_code == 200
 
 
 def test_fx_rates_get_needs_read_admin():
@@ -308,18 +312,15 @@ def test_audience_missing_is_401_not_403():
         assert resp.status_code != 403
 
 
-def test_account_list_needs_read_admin():
+def test_account_list_for_a_just_signed_up_identity_is_404_not_403():
+    """The home page reads this 404 as "no customer yet" and opens the sign-up."""
     h = _harness_with_claims({"permissions": []})
-    # account list uses CurrentCustomerDep additionally; need a linked customer to reach permission check
-    # But without read:admin we expect 403 before customer resolution? Depends on ordering.
-    # Our implementation orders require_permissions before customer resolution, so 403 should happen even without customer.
-    # To ensure, we provide a customer-linked claim but still no permission.
     async def _claims():
-        return {"sub": "auth0|some", "permissions": []}
+        return {"sub": "auth0|fresh-signup", "permissions": []}
     h.client.app.dependency_overrides[get_current_user] = _claims
     with h.client:
         resp = h.client.get("/accounts")
-        assert resp.status_code == 403
+        assert resp.status_code == 404
 
 
 def test_put_customer_needs_write_admin():

@@ -1,10 +1,10 @@
-import { describeFailure, gatewayOrigin } from "@/lib/api/client";
+import { authorizedFetch, describeFailure, gatewayOrigin } from "@/lib/api/client";
 import { parsePaymentStatus } from "./parse-payment-status";
 import type { CardPaymentStatus } from "../types";
 
 /** `GET /payments/{request_id}/status` (Credit Cards Phase 3). */
 export async function getPaymentStatus(requestId: string): Promise<CardPaymentStatus> {
-  const response = await fetch(`${gatewayOrigin()}/payments/${encodeURIComponent(requestId)}/status`);
+  const response = await authorizedFetch(`${gatewayOrigin()}/payments/${encodeURIComponent(requestId)}/status`);
   if (!response.ok) {
     throw new Error(await describeFailure(response));
   }

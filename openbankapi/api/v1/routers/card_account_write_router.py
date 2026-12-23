@@ -35,6 +35,7 @@ from openbankapi.config.dependencies import (
     CardAccountServiceDep,
     CardMovementRepositoryDep,
     CardRepositoryDep,
+    CurrentCustomerDep,
     ForeignExchangeCacheServiceDep,
     OutboxRepositoryDep,
     PublisherDep,
@@ -45,6 +46,7 @@ from openbankapi.domain.events import LifecycleEventType, card_account_event, ca
 from openbankapi.domain.exceptions import (
     AccountAccessForbiddenError,
     AccountNotFoundError,
+    CardAccountAccessForbiddenError,
     CardAccountNotCloseableError,
     CardAccountNotFoundError,
     InvalidCardStatusError,
@@ -214,10 +216,14 @@ async def request_payment(
     publisher: PublisherDep,
     settings: SettingsDep,
     foreign_exchange_cache_service: ForeignExchangeCacheServiceDep,
+    customer: CurrentCustomerDep,
 ):
+    """Only the card account's owner pays it, from one of their own accounts."""
     card_account = await card_accounts.get_by_id(card_account_id)
     if card_account is None:
         raise CardAccountNotFoundError(card_account_id)
+    if card_account.customer_id != customer.id:
+        raise CardAccountAccessForbiddenError(card_account_id)
 
     active_card = await cards.get_active_for_account(card_account_id)
     if active_card is None:
