@@ -66,6 +66,11 @@ class IStatementRepository(Protocol):
         independently so a $0-paid statement can still be marked finalized)."""
         ...
 
+    async def sum_paid_before(self, card_account_id: UUID, period_end: date) -> Decimal:
+        """Sum of `paid_amount` over the account's statements that closed
+        before `period_end`: payments already counted, not to count again."""
+        ...
+
     async def finalize_due_date_outcome(
         self, statement_id: UUID, paid_amount: Decimal, paid_in_full: bool, paid_by_due_date: bool
     ) -> None:

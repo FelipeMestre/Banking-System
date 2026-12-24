@@ -6,7 +6,7 @@ opposite invariant: `project()` MUST NEVER write anything, it only reads and
 computes fresh figures on every call.
 
 The single most safety-critical rule here (per design): whether the previous
-statement's outstanding balance is derived from a LIVE `sum_payments` call or
+statement's outstanding balance is derived from a LIVE `paid_towards` call or
 from the statement's own frozen `paid_amount` field depends entirely on
 whether `run_due_date_check` has already finalized that statement
 (`status != CLOSED`). Getting this branch wrong either shows a stale
@@ -23,6 +23,7 @@ from uuid import UUID
 
 from . import cycle_dates
 from . import money as money_service
+from .statement_payments import paid_towards
 from ..model import CardMovementType, StatementStatus
 from ...infra.database.interfaces.card_account_repository import ICardAccountRepository
 from ...infra.database.interfaces.card_movement_repository import ICardMovementRepository
@@ -77,9 +78,7 @@ class CurrentCycleProjectionService:
         interest: Optional[Decimal] = None
         if previous is not None and today > previous.due_date:
             if previous.status == StatementStatus.CLOSED:
-                paid = await self._card_movements.sum_payments(
-                    card_account_id, previous.period_start, today
-                )
+                paid = await paid_towards(previous, today, self._statements, self._card_movements)
             else:
                 paid = previous.paid_amount
             outstanding = previous.total_due - paid

@@ -16,7 +16,7 @@ from decimal import Decimal
 from typing import List, Optional
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from ....domain.model import Statement, StatementStatus
 from ..schemas.models import StatementORM
@@ -114,6 +114,15 @@ class PostgresStatementRepository(PostgresRepository):
             where.append(StatementORM.status == StatementStatus.CLOSED.value)
         result = await self._session.execute(select(StatementORM).where(*where))
         return [_to_domain(row) for row in result.scalars().all()]
+
+    async def sum_paid_before(self, card_account_id: UUID, period_end: date) -> Decimal:
+        result = await self._session.execute(
+            select(func.coalesce(func.sum(StatementORM.paid_amount), 0)).where(
+                StatementORM.card_account_id == card_account_id,
+                StatementORM.period_end < period_end,
+            )
+        )
+        return Decimal(result.scalar_one())
 
     async def finalize_due_date_outcome(
         self, statement_id: UUID, paid_amount: Decimal, paid_in_full: bool, paid_by_due_date: bool
