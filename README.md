@@ -437,6 +437,22 @@ published for future consumers (notifications, search, analytics).
 `used_credit`.** They have no outbox event, so those cards keep more available
 credit than they should, by the amount of the old charges. Reseeding a demo
 database fixes it; a database with real history needs a one-off backfill.
+- **Statements finalized before payments were counted once may hold a payment
+twice.** A statement now takes everything paid minus what earlier statements
+already counted, so an inflated old `paid_amount` would absorb new payments and
+charge a late fee to someone who paid on time. Before upgrading a database with
+real history, run the query below; for each account it returns, decide whether
+to forgive or bill the difference and correct the old `paid_amount`.
+
+```sql
+SELECT s.card_account_id, s.counted, coalesce(p.paid, 0) AS paid
+FROM (SELECT card_account_id, sum(paid_amount) AS counted FROM statements GROUP BY 1) s
+LEFT JOIN (SELECT c.card_account_id, sum(m.amount) AS paid
+           FROM card_movements m JOIN cards c ON c.id = m.card_id
+           WHERE m.movement_type = 'payment' GROUP BY 1) p USING (card_account_id)
+WHERE s.counted > coalesce(p.paid, 0);
+```
+
 - **Losing the connector's stored offsets replays old charges.** Debezium would
 take a new snapshot of the whole outbox, and card-service only remembers
 processed ids for 7 days (`PROCESSED_IDS_TTL_DAYS`), so older charges would be
