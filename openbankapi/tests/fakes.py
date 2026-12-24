@@ -907,6 +907,13 @@ class FakeStatementRepository:
             ]
         return candidates
 
+    async def sum_paid_before(self, card_account_id: UUID, period_end) -> Decimal:
+        return sum(
+            (row.paid_amount for row in self.rows.values()
+             if row.card_account_id == card_account_id and row.period_end < period_end),
+            Decimal(0),
+        )
+
     async def finalize_due_date_outcome(
         self,
         statement_id: UUID,

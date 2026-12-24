@@ -21,6 +21,7 @@ from typing import List, Optional
 from uuid import UUID, uuid4
 
 from . import money as money_service
+from .statement_payments import paid_towards
 from ..events import LifecycleEventType, card_charge
 from ..model import CardMovement, CardMovementType, Installment, Statement
 from ...infra.database.interfaces.card_movement_repository import ICardMovementRepository
@@ -88,6 +89,10 @@ class StatementService:
                 unpaid_previous_balance = diff
             elif diff < 0:
                 credit_balance_carried = -diff
+            # `total_due` stops at zero: credit its charges did not use up
+            # still belongs to the customer.
+            charges = previous.purchases_total + previous.interest_total + previous.late_fees_total
+            credit_balance_carried += max(previous.credit_balance - charges, Decimal("0"))
 
         purchases_total = await self._card_movements.sum_single_charge_purchases(
             card_account_id, period_start, period_end
@@ -144,9 +149,7 @@ class StatementService:
         due_statements = await self._statements.list_with_due_date(today, outcome_not_finalized=True)
         late_fees_applied_count = 0
         for statement in due_statements:
-            paid_amount = await self._card_movements.sum_payments(
-                statement.card_account_id, statement.period_start, today
-            )
+            paid_amount = await paid_towards(statement, today, self._statements, self._card_movements)
             paid_in_full = paid_amount >= statement.total_due
             paid_by_due_date = paid_amount >= statement.minimum_payment
 
